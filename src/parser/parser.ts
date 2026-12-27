@@ -1549,19 +1549,18 @@ function exprHeadIsName(c: Cursor, _head: string): boolean {
 }
 
 /** whether `quote` is an operand (not the quote-block construct) — true when the
- *  previous token is an operator or separator that puts `quote` in operand position */
+ *  previous token is a binary operator that puts `quote` in RHS-operand position.
+ *  Expression-start positions (`=`, `(`, `[`, `,`, `=>`, …) still allow the construct. */
 function quoteIsOperand(c: Cursor): boolean {
   if (c.pos === 0) return false;
   const prev = c.tokens[c.pos - 1].tok;
   if (prev.kind !== "punct") return false;
   const p = prev.p;
-  // operators and separators that put the next token in operand position
   return p === P.Eq || p === P.Ne || p === P.Lt || p === P.Gt || p === P.Le || p === P.Ge
     || p === P.Shl || p === P.Shr || p === P.And || p === P.Or || p === P.Coalesce
     || p === P.Add || p === P.Sub || p === P.Mul || p === P.Div || p === P.Rem
     || p === P.BitAnd || p === P.BitOr || p === P.BitXor
-    || p === P.Comma || p === P.LParen || p === P.LBracket || p === P.Assign
-    || p === P.Range || p === P.Arrow || p === P.FatArrow;
+    || p === P.Range;
 }
 
 function provideHasSecondBrace(c: Cursor): boolean {
