@@ -1837,9 +1837,11 @@ function parseClosureParams(c: Cursor): ClosureParam[] {
 /** `|p: T, q| ret? body` */
 function parsePipeClosure(c: Cursor, constructors: boolean): Expr {
   const lo = c.peekLo();
-  c.next(); // `|`
-  const params = parsePipeParams(c);
-  expectPunct(c, P.BitOr);
+  const opener = c.peek().tok;
+  c.next(); // `|` or `||`
+  // `||` shorthand: no params, no closing `|`
+  const params = opener.kind === "punct" && opener.p === P.Or ? [] : parsePipeParams(c);
+  if (opener.kind !== "punct" || opener.p !== P.Or) expectPunct(c, P.BitOr);
   const ret = parseOptionalArrow(c);
   let body: Expr;
   if (c.isPunct(P.LBrace) && !c.atNewline()) {
@@ -2614,7 +2616,15 @@ function parseGenerics(c: Cursor): Generic[] {
       bounds.push(parseType(c));
       while (c.isPunct(P.Add)) {
         c.next();
-        bounds.push(parseType(c));
+        // `?Trait` discard bound: `+ ?Discard`
+        if (c.isPunct(P.Question)) {
+          c.next();
+          const qb = parseType(c);
+          (qb as { discard?: boolean }).discard = true;
+          bounds.push(qb);
+        } else {
+          bounds.push(parseType(c));
+        }
       }
     }
     let def: Type | null = null;
