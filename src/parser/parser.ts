@@ -1501,7 +1501,7 @@ function exprPrimary(c: Cursor, constructors: boolean): Expr {
         }
         if (assertTakesOperand(c)) return parseControl(c, constructors);
       }
-      if (t.kw === "quote" && c.isPunctAt(1, P.LBrace)) {
+      if (t.kw === "quote" && c.isPunctAt(1, P.LBrace) && !quoteIsOperand(c)) {
         c.next();
         const prevQuote = c.quoteDepth;
         c.quoteDepth += 1;
@@ -1546,6 +1546,22 @@ function exprHeadIsName(c: Cursor, _head: string): boolean {
   const n = c.peek(1).tok;
   if (n.kind === "punct" && n.p === P.Dot) return !c.peek(1).newline && c.peek(1).span.lo > c.peekHi();
   return false;
+}
+
+/** whether `quote` is an operand (not the quote-block construct) — true when the
+ *  previous token is an operator or separator that puts `quote` in operand position */
+function quoteIsOperand(c: Cursor): boolean {
+  if (c.pos === 0) return false;
+  const prev = c.tokens[c.pos - 1].tok;
+  if (prev.kind !== "punct") return false;
+  const p = prev.p;
+  // operators and separators that put the next token in operand position
+  return p === P.Eq || p === P.Ne || p === P.Lt || p === P.Gt || p === P.Le || p === P.Ge
+    || p === P.Shl || p === P.Shr || p === P.And || p === P.Or || p === P.Coalesce
+    || p === P.Add || p === P.Sub || p === P.Mul || p === P.Div || p === P.Rem
+    || p === P.BitAnd || p === P.BitOr || p === P.BitXor
+    || p === P.Comma || p === P.LParen || p === P.LBracket || p === P.Assign
+    || p === P.Range || p === P.Arrow || p === P.FatArrow;
 }
 
 function provideHasSecondBrace(c: Cursor): boolean {
@@ -2083,6 +2099,15 @@ function withBody(prefix: Expr, body: Expr): Expr {
 
 /** one statement of a block: a prefix (let/defer/assert/provide) or an expression */
 function parseBlockStmt(c: Cursor): Expr {
+  if (c.isPunct(P.At)) {
+    const attrs = parseAttrs(c);
+    if (c.isKw(KW.Fn)) {
+      const lo = c.peekLo();
+      const item = parseFn(c, { ns: "", vis: "bare", attrs, ownership: "affine", shareable: false, isExtern: false });
+      return { kind: "block", span: c.spanFrom(lo), stmts: [], tail: item as unknown as Expr };
+    }
+    // attributes on a non-fn statement: fall through to expression parsing
+  }
   if (c.isKw(KW.Let)) {
     const e = parseLetStmt(c);
     c.eatPunct(P.Semi);
@@ -2623,6 +2648,7 @@ function parseParamList(c: Cursor, opts: ParamOpts): Param[] {
     else if (eatMut(c)) binder = "mut";
     const nameTok = c.peek().tok;
     if (nameTok.kind !== "word" && nameTok.kind !== "context" && nameTok.kind !== "typeHead"
+      && nameTok.kind !== "exprHead"
       && !(nameTok.kind === "keyword" && (nameTok.kw === KW.Self || nameTok.kw === KW.View || (nameTok.kw !== KW.Mut && nameTok.kw !== KW.Move)))) reject(c.src, c.peekLo(), "expected a parameter name");
     const name = c.wordName();
     const span = c.peek().span;
