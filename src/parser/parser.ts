@@ -1714,7 +1714,13 @@ function parseBlockClosureWith(c: Cursor, header: "binders" | "parenReturn" | "p
     c.next();
   }
   expectPunct(c, P.FatArrow, "expected `=>` in the closure header");
-  const body = c.isPunct(P.LBrace) && !c.atNewline() ? parseBlock(c) : parseExpr(c, constructors);
+  let body: Expr;
+  if (c.isPunct(P.LBrace) && !c.atNewline()) {
+    body = parseBlock(c);
+  } else {
+    body = parseExpr(c, constructors);
+    if (c.isPunct(P.RBrace)) c.next(); // close the block-closure brace
+  }
   return { kind: "closure", span: c.spanFrom(lo), spelling: "block", params, ret, body };
 }
 
