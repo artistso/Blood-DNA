@@ -628,6 +628,7 @@ function parseTypeArgs(c: Cursor): Type[] {
     if (c.angleTail !== null || c.isPunct(P.Gt) || c.isPunct(P.Shr) || c.isPunct(P.Ge)) break;
     if (c.isPunct(P.RBrace) || c.atEnd()) break;
     out.push(parseType(c));
+    if (c.angleTail !== null) break;
     if (!c.eatPunct(P.Comma)) break;
   }
   eatAngleClose(c);
@@ -2358,10 +2359,13 @@ function parseMatchArms(c: Cursor): MatchArm[] {
 function parseTry(c: Cursor, constructors: boolean, lo: number): Expr {
   if (c.isPunct(P.LBrace)) {
     const body = parseBlock(c);
-    expectCtx(c, CW.Catch);
-    const arms = parseMatchArms(c);
-    const passOn = arms.some((a) => a.pat.kind === "wildcard" && a.body.kind === "propagate");
-    return { kind: "try", span: c.spanFrom(lo), body, arms, passOn };
+    if (c.isCtx(CW.Catch) && c.isPunctAt(1, P.LBrace)) {
+      c.next(); // `catch`
+      const arms = parseMatchArms(c);
+      const passOn = arms.some((a) => a.pat.kind === "wildcard" && a.body.kind === "propagate");
+      return { kind: "try", span: c.spanFrom(lo), body, arms, passOn };
+    }
+    return { kind: "tryResult", span: c.spanFrom(lo), operand: body };
   }
   const operand = parseExpr(c, constructors);
   if (operand.kind === "let" || operand.kind === "letPat") {
@@ -2509,6 +2513,7 @@ function parseFn(c: Cursor, opts: ItemOpts): Item {
 }
 
 function parseExternSymbol(c: Cursor): string {
+  c.eatPunct(P.Assign);
   const t = c.peek();
   if (t.tok.kind !== "quoted") reject(c.src, c.peekLo(), "expected a literal C symbol");
   c.next();
@@ -3015,7 +3020,7 @@ function parseMemberFn(c: Cursor, opts: { allowBody: boolean }): MemberFn {
   const needsFails = parseNeedsAndFails(c);
   const contracts = parseContracts(c);
   let externSymbol: string | null = null;
-  if (opts.allowBody && c.isPunct(P.Assign) && c.isKindAt(1, "quoted")) {
+  if (c.isPunct(P.Assign) && c.isKindAt(1, "quoted")) {
     externSymbol = parseExternSymbol(c);
   }
   let body: Expr | null = null;
