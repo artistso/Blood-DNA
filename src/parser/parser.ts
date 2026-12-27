@@ -430,8 +430,10 @@ function patFieldsFollow(c: Cursor): boolean {
   const nx = c.tokens[after].tok;
   if (nx.kind === "punct" && (nx.p === P.BitAnd || nx.p === P.BitOr)) return true;
   if (nx.kind === "punct" && nx.p === P.LBrace && !c.tokens[after].newline) return true;
-  // control block if followed by a control keyword
-  if (nx.kind === "keyword"
+  // a control keyword on the SAME LINE as the brace's `}` means the brace is a
+  // block body (e.g. `is V { body } else { .. }`); on a new line it is a
+  // struct-literal pattern and the keyword starts a new statement
+  if (!c.tokens[after].newline && nx.kind === "keyword"
     && (nx.kw === "else" || nx.kw === "if" || nx.kw === "match"
       || nx.kw === "while" || nx.kw === "for" || nx.kw === "loop")) {
     return false;
