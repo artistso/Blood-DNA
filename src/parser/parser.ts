@@ -367,7 +367,7 @@ function ifCondReadsConstructors(c: Cursor): boolean {
     if (kind.kind === "punct") {
       const p = kind.p;
       if (p === P.Semi && depth === 0) return false;
-      if (p === P.LBrace && depth === 0 && i !== c.pos) {
+      if (p === P.LBrace && i !== c.pos) {
         const prev = c.tokens[i - 1].tok;
         const prev2 = i >= 2 ? c.tokens[i - 2].tok : null;
         const afterDot = prev2 !== null && prev2.kind === "punct" && prev2.p === P.Dot;
@@ -375,8 +375,14 @@ function ifCondReadsConstructors(c: Cursor): boolean {
         if (prev.kind === "quoted" || prev.kind === "bytes" || prev.kind === "cstr" || prev.kind === "char") cannotHead = true;
         else if (prev.kind === "punct" && (prev.p === P.RBracket || prev.p === P.Question)) cannotHead = true;
         else if (prev.kind === "number" || (prev.kind === "keyword" && (prev.kw === "true" || prev.kw === "false"))) cannotHead = !afterDot;
-        if (cannotHead) return false;
-        return braceTestsBeforeIs(c, i);
+        if (cannotHead) {
+          if (depth === 0) return false;
+          i += 1; continue;
+        }
+        if (depth > 0) return true;
+        // depth 0: only a construct tested with `is` counts
+        const after = skipBalancedBraces(c, i);
+        return after !== null && isTestAt(c, after);
       }
       if (p === P.LParen || p === P.LBracket || p === P.LBrace) { depth += 1; i += 1; continue; }
       if (p === P.RParen || p === P.RBracket || p === P.RBrace) {
@@ -389,12 +395,6 @@ function ifCondReadsConstructors(c: Cursor): boolean {
     i += 1;
   }
   return false;
-}
-
-/** whether the brace opened at index `open` closes right before `is` */
-function braceTestsBeforeIs(c: Cursor, open: number): boolean {
-  const after = skipBalancedBraces(c, open);
-  return after !== null && isTestAt(c, after);
 }
 
 function isTestAt(c: Cursor, at: number): boolean {
@@ -1221,7 +1221,7 @@ function exprStrong(c: Cursor, constructors: boolean): Expr {
       continue;
     }
     if (t.kind === "punct" && t.p === P.LBrace && !c.atNewline()) {
-      if (c.matchHeader === null && (constructors || (c.ifCondDepth !== 0 && c.depth === c.ifCondDepth && c.ifCondPreferFields))
+      if (c.matchHeader === null && (constructors || (c.ifCondDepth !== 0 && c.depth >= c.ifCondDepth && c.ifCondPreferFields))
         && (base.kind === "path" || base.kind === "field" || base.kind === "implicitVariant" || base.kind === "spliceField")) {
         base = parseConstruct(c, base, constructors);
         canTag = false;
