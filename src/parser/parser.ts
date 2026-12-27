@@ -422,6 +422,23 @@ function isTestAt(c: Cursor, at: number): boolean {
   return t.kind === "context" && t.kw === CW.Is;
 }
 
+/** whether a `{` after `is Variant` holds pattern fields (not a control block) */
+function patFieldsFollow(c: Cursor): boolean {
+  if (c.angleTail !== null) return false;
+  const after = skipBalancedBraces(c, c.pos);
+  if (after === null || after >= c.tokens.length) return false;
+  const nx = c.tokens[after].tok;
+  if (nx.kind === "punct" && (nx.p === P.BitAnd || nx.p === P.BitOr)) return true;
+  if (nx.kind === "punct" && nx.p === P.LBrace && !c.tokens[after].newline) return true;
+  // control block if followed by a control keyword
+  if (nx.kind === "keyword"
+    && (nx.kw === "else" || nx.kw === "if" || nx.kw === "match"
+      || nx.kw === "while" || nx.kw === "for" || nx.kw === "loop")) {
+    return false;
+  }
+  return braceHoldsFields(c);
+}
+
 /** index just past the matching `}` of the brace at `open`, or null */
 function skipBalancedBraces(c: Cursor, open: number): number | null {
   if (open >= c.tokens.length) return null;
@@ -674,13 +691,13 @@ function eatAngleClose(c: Cursor): boolean {
 
 // -- patterns -----------------------------------------------------------------
 
-function parsePattern(c: Cursor, constructors = true): Pattern {
+function parsePattern(c: Cursor, constructors = true, braces = true): Pattern {
   const lo = c.peekLo();
-  const first = parsePatternInner(c, lo, constructors);
+  const first = parsePatternInner(c, lo, constructors, braces);
   if (!c.isPunct(P.BitOr)) return first;
   const alts = [first];
   while (c.eatPunct(P.BitOr)) {
-    alts.push(parsePatternInner(c, c.peekLo(), constructors));
+    alts.push(parsePatternInner(c, c.peekLo(), constructors, braces));
   }
   return { kind: "or", span: c.spanFrom(lo), alts };
 }
@@ -732,13 +749,13 @@ function bracePatternFollows(c: Cursor): boolean {
   return c.isPunctAt(i, P.LBrace) && braceHoldsFieldsAt(c, i);
 }
 
-function parsePatternInner(c: Cursor, lo: number, constructors: boolean): Pattern {
+function parsePatternInner(c: Cursor, lo: number, constructors: boolean, braces = true): Pattern {
   const t = c.peek().tok;
   if (t.kind === "punct" && t.p === P.Dot) {
     // `.Variant` implicit-variant pattern (a leading `.` in a pattern is always a variant)
     c.next();
     const nameTok = c.peek().tok;
-    if (nameTok.kind !== "word" && nameTok.kind !== "context"
+    if (nameTok.kind !== "word" && nameTok.kind !== "context" && nameTok.kind !== "typeHead"
       && !(nameTok.kind === "keyword" && nameTok.kw === KW.Self)) {
       reject(c.src, c.peekLo(), "expected a variant name after `.`");
     }
@@ -750,7 +767,7 @@ function parsePatternInner(c: Cursor, lo: number, constructors: boolean): Patter
       expectPunct(c, P.RParen);
       return { kind: "variant", span: c.spanFrom(lo), path: name, fields, rest: false, braced: false };
     }
-    if (c.isPunct(P.LBrace) && braceHoldsFields(c)) {
+    if (c.isPunct(P.LBrace) && (braces || patFieldsFollow(c))) {
       const { fields, rest } = parsePatFieldsBrace(c, constructors);
       return { kind: "variant", span: c.spanFrom(lo), path: name, fields, rest, braced: true };
     }
@@ -807,7 +824,7 @@ function parsePatternInner(c: Cursor, lo: number, constructors: boolean): Patter
       expectPunct(c, P.RParen);
       return { kind: "variant", span: c.spanFrom(lo), path: name, fields, rest: false, braced: false };
     }
-    if (c.isPunct(P.LBrace) && braceHoldsFields(c)) {
+    if (c.isPunct(P.LBrace) && (braces || patFieldsFollow(c))) {
       const { fields, rest } = parsePatFieldsBrace(c, constructors);
       return { kind: "variant", span: c.spanFrom(lo), path: name, fields, rest, braced: true };
     }
@@ -1106,7 +1123,7 @@ function exprBinOp(c: Cursor, constructors: boolean, minPrec: number, stopRange:
         left = { kind: "call", span: c.spanFrom(lo), callee: { kind: "path", span: { lo, hi: lo }, name: "is" }, typeArgs: [], args };
         continue;
       }
-      const pat = parsePattern(c, constructors);
+      const pat = parsePattern(c, constructors, false);
       left = { kind: "is", span: c.spanFrom(lo), value: left, pat };
       continue;
     }
