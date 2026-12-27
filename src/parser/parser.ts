@@ -673,11 +673,12 @@ function braceHoldsFields(c: Cursor): boolean {
   const open = c.pos;
   const after = skipBalancedBraces(c, open);
   if (after === null) return false;
-  // scan the brace's first token: a field name or `..` rest
+  // scan the brace's first token: a field name, `..` rest, or `}` (empty struct)
   let i = open + 1;
   if (i >= c.tokens.length) return false;
   const first = c.tokens[i].tok;
   if (first.kind === "punct" && (first.p === P.Range || first.p === P.Comma)) return true;
+  if (first.kind === "punct" && first.p === P.RBrace) return true;
   if (first.kind !== "word" && first.kind !== "context"
     && !(first.kind === "keyword" && first.kw === KW.Self)) return false;
   // a field is `name`, `name:`, or `name,`; a body starts with `let`/`if`/etc.
