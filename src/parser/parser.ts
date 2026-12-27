@@ -2140,6 +2140,25 @@ function parseLetStmt(c: Cursor): Expr {
     && nameTok.kind !== "typeHead" && nameTok.kind !== "exprHead") {
     reject(c.src, c.peekLo(), `expected a name after \`let\`, found ${describe(c.peek())}`);
   }
+  const nameTok2 = c.peek().tok;
+  // `let Some(x) = ..` / `let Ok(x) = ..` — exprHead or word followed by `(` is a pattern
+  if ((nameTok2.kind === "exprHead" || nameTok2.kind === "word" || nameTok2.kind === "typeHead" || nameTok2.kind === "context"
+    || (nameTok2.kind === "keyword" && (nameTok2.kw === KW.Self || nameTok2.kw === KW.View || (nameTok2.kw !== KW.Mut && nameTok2.kw !== KW.Move))))
+    && c.isPunctAt(1, P.LParen)) {
+    const pat = parsePattern(c, true);
+    let ty: Type | null = null;
+    if (c.isPunct(P.Colon)) {
+      c.next();
+      ty = parseType(c);
+    }
+    expectPunct(c, P.Assign, "expected `=` after the pattern");
+    const value = parseExpr(c, true);
+    let otherwise: Expr | null = { kind: "assert", span: value.span, cond: value };
+    if (c.eatKw(KW.Else)) {
+      otherwise = parseBlock(c);
+    }
+    return { kind: "letPat", span: c.spanFrom(lo), pat, ty, value, otherwise, body: { kind: "lit", span: { lo, hi: lo }, spelling: "()" } };
+  }
   const name = c.wordName();
   c.next();
   let ty: Type | null = null;
