@@ -2609,7 +2609,7 @@ function parseContracts(c: Cursor): Contract[] {
 function parseStruct(c: Cursor, opts: ItemOpts): Item {
   const lo = c.peekLo();
   c.next(); // `struct`
-  const name = parseItemName(c);
+  const name = parseDottedName(c);
   const generics = parseGenerics(c);
   const fields = parseFields(c);
   return {
@@ -2622,7 +2622,7 @@ function parseStruct(c: Cursor, opts: ItemOpts): Item {
 function parseEnum(c: Cursor, opts: ItemOpts): Item {
   const lo = c.peekLo();
   c.next(); // `enum`
-  const name = parseItemName(c);
+  const name = parseDottedName(c);
   const generics = parseGenerics(c);
   expectPunct(c, P.LBrace);
   const variants: Variant[] = [];
