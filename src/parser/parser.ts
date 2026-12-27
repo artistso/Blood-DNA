@@ -1094,13 +1094,14 @@ function operandFollows(c: Cursor): boolean {
 function exprCatchSuffix(c: Cursor, base: Expr): Expr {
   while (c.isCtx(CW.Catch) && !c.atNewline() && c.isPunctAt(1, P.LBrace)) {
     c.next();
-    const handler = parseBlock(c);
+    const arms = parseMatchArms(c);
+    const passOn = arms.some((a) => a.pat.kind === "wildcard" && a.body.kind === "propagate");
     base = {
       kind: "try",
       span: c.spanFrom(base.span.lo),
       body: base,
-      arms: [{ pat: { kind: "wildcard", span: handler.span }, guard: null, body: handler }],
-      passOn: false,
+      arms,
+      passOn,
     };
   }
   return base;
