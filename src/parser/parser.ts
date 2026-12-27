@@ -3065,7 +3065,7 @@ function parseAttrs(c: Cursor): Attr[] {
       while (!c.isPunct(P.RParen) && !c.atEnd()) {
         let key = "";
         const keyTok = c.peek().tok;
-        if (keyTok.kind === "word" && c.isPunctAt(1, P.Colon)) {
+        if ((keyTok.kind === "word" || keyTok.kind === "context") && c.isPunctAt(1, P.Colon)) {
           key = c.wordName();
           c.next();
           c.next(); // `:`
