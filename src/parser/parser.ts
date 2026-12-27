@@ -1307,7 +1307,7 @@ function parseSliceUpper(c: Cursor, constructors: boolean, inclusive: boolean): 
 /** consume `..`/`..=`; returns inclusivity */
 function eatRangeOp(c: Cursor): boolean {
   if (!c.eatPunct(P.Range)) return false;
-  if (c.isPunct(P.Assign) && c.peekLo() === c.peekHi()) {
+  if (c.isPunct(P.Assign) && c.peekLo() === c.lastHi) {
     c.next();
     return true;
   }
@@ -1768,7 +1768,8 @@ function parsePipeParams(c: Cursor): ClosureParam[] {
     if (nameTok.kind === "keyword" && nameTok.kw === KW.Underscore) {
       c.next();
       out.push({ name: "", binder, ty: null, span: c.spanFrom(c.peekLo()) });
-    } else if (nameTok.kind === "word" || (nameTok.kind === "keyword" && nameTok.kw === "Self")
+    } else if (nameTok.kind === "word" || nameTok.kind === "context"
+      || (nameTok.kind === "keyword" && nameTok.kw === "Self")
       || nameTok.kind === "typeHead") {
       const span = c.peek().span;
       const name = c.wordName();
