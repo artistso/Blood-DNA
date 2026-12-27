@@ -1221,7 +1221,8 @@ function exprStrong(c: Cursor, constructors: boolean): Expr {
       continue;
     }
     if (t.kind === "punct" && t.p === P.LBrace && !c.atNewline()) {
-      if (c.matchHeader === null && (constructors || (c.ifCondDepth !== 0 && c.depth === c.ifCondDepth && c.ifCondPreferFields))) {
+      if (c.matchHeader === null && (constructors || (c.ifCondDepth !== 0 && c.depth === c.ifCondDepth && c.ifCondPreferFields))
+        && (base.kind === "path" || base.kind === "field")) {
         base = parseConstruct(c, base, constructors);
         canTag = false;
         lastProp = false;
@@ -2881,7 +2882,7 @@ function parseService(c: Cursor, opts: ItemOpts): Item {
 function parseLayer(c: Cursor): Item {
   const lo = c.peekLo();
   c.next(); // `layer`
-  const name = parseItemName(c);
+  const name = parseDottedName(c);
   const params = c.isPunct(P.LParen) ? parseParamList(c, { allowDefaults: false, isExtern: false }) : [];
   expectPunct(c, P.Colon, "expected `:` after the layer name");
   const services: Type[] = [parseType(c)];
