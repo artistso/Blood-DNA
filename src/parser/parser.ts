@@ -1222,7 +1222,7 @@ function exprStrong(c: Cursor, constructors: boolean): Expr {
     }
     if (t.kind === "punct" && t.p === P.LBrace && !c.atNewline()) {
       if (c.matchHeader === null && (constructors || (c.ifCondDepth !== 0 && c.depth === c.ifCondDepth && c.ifCondPreferFields))
-        && (base.kind === "path" || base.kind === "field")) {
+        && (base.kind === "path" || base.kind === "field" || base.kind === "implicitVariant" || base.kind === "spliceField")) {
         base = parseConstruct(c, base, constructors);
         canTag = false;
         lastProp = false;
