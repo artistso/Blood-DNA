@@ -1165,7 +1165,8 @@ function exprStrong(c: Cursor, constructors: boolean): Expr {
       }
       const nameTok = c.peek().tok;
       if (nameTok.kind !== "word" && !(nameTok.kind === "keyword" && nameTok.kw === "Self")
-        && !(nameTok.kind === "context") && nameTok.kind !== "typeHead" && nameTok.kind !== "exprHead") {
+        && !(nameTok.kind === "context") && nameTok.kind !== "typeHead" && nameTok.kind !== "exprHead"
+        && !(nameTok.kind === "number" && nameTok.num.intDigits !== null && /^[0-9]+$/.test(nameTok.num.intDigits))) {
         reject(c.src, c.peekLo(), `expected a member name after \`.\``);
       }
       const name = c.wordName();
