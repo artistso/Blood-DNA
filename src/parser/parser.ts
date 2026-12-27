@@ -1164,7 +1164,7 @@ function exprStrong(c: Cursor, constructors: boolean): Expr {
         continue;
       }
       const nameTok = c.peek().tok;
-      if (nameTok.kind !== "word" && !(nameTok.kind === "keyword" && nameTok.kw === "Self")
+      if (nameTok.kind !== "word" && !(nameTok.kind === "keyword" && (nameTok.kw === "Self" || nameTok.kw === "view" || (nameTok.kw !== "mut" && nameTok.kw !== "move")))
         && !(nameTok.kind === "context") && nameTok.kind !== "typeHead" && nameTok.kind !== "exprHead"
         && !(nameTok.kind === "number" && nameTok.num.intDigits !== null && /^[0-9]+$/.test(nameTok.num.intDigits))) {
         reject(c.src, c.peekLo(), `expected a member name after \`.\``);
@@ -2047,6 +2047,7 @@ function parseBlockStmt(c: Cursor): Expr {
     const lo = c.peekLo();
     c.next();
     const cond = parseExpr(c, true);
+    c.eatPunct(P.Semi);
     return { kind: "assert", span: c.spanFrom(lo), cond };
   }
   if (c.isExprHead(EH.Provide) && c.isPunctAt(1, P.LBrace)) {
@@ -2881,14 +2882,11 @@ function parseLayer(c: Cursor): Item {
   const lo = c.peekLo();
   c.next(); // `layer`
   const name = parseItemName(c);
-  const params = parseParamList(c, { allowDefaults: false, isExtern: false });
-  const services: Type[] = [];
-  if (c.isCtx(CW.Service)) {
-    c.next();
+  const params = c.isPunct(P.LParen) ? parseParamList(c, { allowDefaults: false, isExtern: false }) : [];
+  expectPunct(c, P.Colon, "expected `:` after the layer name");
+  const services: Type[] = [parseType(c)];
+  while (c.eatPunct(P.Comma)) {
     services.push(parseType(c));
-    while (c.eatPunct(P.Comma)) {
-      services.push(parseType(c));
-    }
   }
   const needsFails = parseNeedsAndFails(c);
   expectPunct(c, P.LBrace);
@@ -2905,7 +2903,6 @@ function parseLayer(c: Cursor): Item {
       const at = c.peekLo();
       c.next();
       forward = c.spanFrom(at);
-      expectPunct(c, P.RBrace);
       break;
     }
     if (c.isKw(KW.Let)) {
