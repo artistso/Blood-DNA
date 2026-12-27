@@ -981,7 +981,8 @@ function exprTypeArgsFollow(c: Cursor): boolean {
       if (depth <= 0) return callishAfter(c, i + 1);
       continue;
     }
-    if (t.p === P.LParen || t.p === P.LBracket || t.p === P.LBrace) { paren += 1; continue; }
+    if (t.p === P.LParen || t.p === P.LBracket) { paren += 1; continue; }
+    if (t.p === P.LBrace) return false; // type args can't contain a block
     if (t.p === P.RParen || t.p === P.RBracket || t.p === P.RBrace) {
       paren -= 1;
       if (paren < 0) return false;
