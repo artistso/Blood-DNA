@@ -869,7 +869,7 @@ function parsePatFieldsBrace(c: Cursor, constructors: boolean): { fields: PatFie
     }
     if (c.eatPunct(P.Comma)) continue;
     const nameTok = c.peek().tok;
-    if (nameTok.kind !== "word" && nameTok.kind !== "context"
+    if (nameTok.kind !== "word" && nameTok.kind !== "context" && nameTok.kind !== "typeHead" && nameTok.kind !== "exprHead"
       && !(nameTok.kind === "keyword" && nameTok.kw === "Self")) {
       reject(c.src, c.peekLo(), "expected a variant field name");
     }
