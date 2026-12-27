@@ -361,6 +361,8 @@ function assertTakesOperand(c: Cursor): boolean {
 function ifCondReadsConstructors(c: Cursor): boolean {
   let i = c.pos;
   let depth = 0;
+  // stack of control-keyword flags, one per paren/bracket/brace nesting level
+  const ctrlStack: boolean[] = [];
   const n = c.tokens.length;
   while (i < n) {
     const kind = c.tokens[i].tok;
@@ -381,18 +383,33 @@ function ifCondReadsConstructors(c: Cursor): boolean {
           if (depth === 0) return false;
           i += 1; continue;
         }
-        if (depth > 0) return true;
+        if (depth > 0) {
+          // inside nested parens/brackets: a `{` is a construct unless this
+          // nesting level contains a control keyword (if/match/while/for/loop)
+          if (ctrlStack[depth]) return false;
+          return true;
+        }
         // depth 0: only a construct tested with `is` counts
         const after = skipBalancedBraces(c, i);
         return after !== null && isTestAt(c, after);
       }
-      if (p === P.LParen || p === P.LBracket || p === P.LBrace) { depth += 1; i += 1; continue; }
+      if (p === P.LParen || p === P.LBracket || p === P.LBrace) {
+        ctrlStack[depth] = false;
+        depth += 1;
+        i += 1; continue;
+      }
       if (p === P.RParen || p === P.RBracket || p === P.RBrace) {
         if (depth === 0) return false;
-        depth -= 1; i += 1; continue;
+        depth -= 1;
+        i += 1; continue;
       }
       i += 1;
       continue;
+    }
+    if (kind.kind === "keyword"
+      && (kind.kw === "if" || kind.kw === "match" || kind.kw === "while"
+        || kind.kw === "for" || kind.kw === "loop")) {
+      if (depth > 0) ctrlStack[depth] = true;
     }
     i += 1;
   }
@@ -1224,8 +1241,7 @@ function exprStrong(c: Cursor, constructors: boolean): Expr {
       lastProp = true;
       continue;
     }
-    if (t.kind === "punct" && t.p === P.LBrace && !c.atNewline()) {
-      if ((c.matchHeader === null || c.depth > c.matchHeaderDepth + 1)
+    if (t.kind === "punct" && t.p === P.LBrace && !c.atNewline()) {      if ((c.matchHeader === null || c.depth > c.matchHeaderDepth + 1)
         && (constructors || (c.ifCondDepth !== 0 && c.depth >= c.ifCondDepth && c.ifCondPreferFields))
         && (base.kind === "path" || base.kind === "field" || base.kind === "implicitVariant" || base.kind === "spliceField")) {
         base = parseConstruct(c, base, constructors);
