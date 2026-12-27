@@ -698,6 +698,19 @@ function braceHoldsFieldsAt(c: Cursor, off: number): boolean {
   return r;
 }
 
+/** Whether a `{` follows a dotted path (`A.B {`) or immediately (`A {`), holding fields. */
+function bracePatternFollows(c: Cursor): boolean {
+  // scan forward over dotted path segments
+  let i = 1;
+  while (c.isPunctAt(i, P.Dot)) {
+    i++;
+    const seg = c.peek(i).tok;
+    if (seg.kind !== "word" && seg.kind !== "context" && seg.kind !== "typeHead" && seg.kind !== "keyword" && seg.kind !== "exprHead") return false;
+    i++;
+  }
+  return c.isPunctAt(i, P.LBrace) && braceHoldsFieldsAt(c, i);
+}
+
 function parsePatternInner(c: Cursor, lo: number, constructors: boolean): Pattern {
   const t = c.peek().tok;
   if (t.kind === "punct" && t.p === P.Dot) {
@@ -2082,11 +2095,11 @@ function parseLetStmt(c: Cursor): Expr {
     }
     return { kind: "letPat", span: c.spanFrom(lo), pat, ty, value, otherwise, body: { kind: "lit", span: { lo, hi: lo }, spelling: "()" } };
   }
-  // `let Name { .. } = ..` binds through a struct pattern
+  // `let Name { .. } = ..` or `let A.B { .. } = ..` binds through a struct pattern
   const letHead = c.peek().tok;
-  if (letHead.kind === "word" || letHead.kind === "context" || letHead.kind === "typeHead"
-    || (letHead.kind === "keyword" && letHead.kw === KW.Self)) {
-    if (c.isPunctAt(1, P.LBrace) && braceHoldsFieldsAt(c, 1)) {
+  if (letHead.kind === "word" || letHead.kind === "context" || letHead.kind === "typeHead" || letHead.kind === "exprHead"
+    || (letHead.kind === "keyword" && (letHead.kw === KW.Self || letHead.kw === KW.View || (letHead.kw !== KW.Mut && letHead.kw !== KW.Move)))) {
+    if (bracePatternFollows(c)) {
       const pat = parsePattern(c, true);
       let ty: Type | null = null;
       if (c.isPunct(P.Colon)) {
