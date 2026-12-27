@@ -102,6 +102,8 @@ export class Cursor {
   ifCondPreferFields = false;
   /** the active `match` scrutinee's span (for `?` hole numbering) */
   matchHeader: Span | null = null;
+  /** expr depth at which matchHeader was set (constructs above this depth are still allowed) */
+  matchHeaderDepth = 0;
   /** nesting depth of `quote { .. }` blocks (enables quoted-match splice arms) */
   quoteDepth = 0;
   /** a leftover `>` or `=` when a `>>`/`>=` token closed a nested type-arg list */
@@ -1222,7 +1224,8 @@ function exprStrong(c: Cursor, constructors: boolean): Expr {
       continue;
     }
     if (t.kind === "punct" && t.p === P.LBrace && !c.atNewline()) {
-      if (c.matchHeader === null && (constructors || (c.ifCondDepth !== 0 && c.depth >= c.ifCondDepth && c.ifCondPreferFields))
+      if ((c.matchHeader === null || c.depth > c.matchHeaderDepth + 1)
+        && (constructors || (c.ifCondDepth !== 0 && c.depth >= c.ifCondDepth && c.ifCondPreferFields))
         && (base.kind === "path" || base.kind === "field" || base.kind === "implicitVariant" || base.kind === "spliceField")) {
         base = parseConstruct(c, base, constructors);
         canTag = false;
@@ -1304,7 +1307,7 @@ function pipeClosureFollows(c: Cursor): boolean {
 
 function exprTrailing(c: Cursor, constructors: boolean, args: CallArg[]): void {
   if (c.atNewline()) return;
-  if (c.isPunct(P.LBrace) && constructors && c.matchHeader === null) {
+  if (c.isPunct(P.LBrace) && constructors && (c.matchHeader === null || c.depth > c.matchHeaderDepth + 1)) {
     const header = blockClosureHeader(c);
     const closure = header !== null
       ? parseBlockClosureWith(c, header, constructors)
@@ -2304,8 +2307,10 @@ function foldElseInto(c: Cursor, ifNode: Expr): Expr {
 
 function parseMatch(c: Cursor, lo: number): Expr {
   const prevHeader = c.matchHeader;
+  const prevHeaderDepth = c.matchHeaderDepth;
   const scrutinee = (() => {
     c.matchHeader = { lo, hi: lo };
+    c.matchHeaderDepth = c.depth;
     const e = parseExpr(c, true);
     return e;
   })();
@@ -2314,6 +2319,7 @@ function parseMatch(c: Cursor, lo: number): Expr {
   c.matchHeader = scrutinee.span;
   const arms = parseMatchArms(c);
   c.matchHeader = prevHeader;
+  c.matchHeaderDepth = prevHeaderDepth;
   return { kind: "match", span: c.spanFrom(lo), scrutinee, arms };
 }
 
