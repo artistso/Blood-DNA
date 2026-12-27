@@ -1152,7 +1152,7 @@ function exprStrong(c: Cursor, constructors: boolean): Expr {
       }
       const nameTok = c.peek().tok;
       if (nameTok.kind !== "word" && !(nameTok.kind === "keyword" && nameTok.kw === "Self")
-        && !(nameTok.kind === "context") && nameTok.kind !== "typeHead") {
+        && !(nameTok.kind === "context") && nameTok.kind !== "typeHead" && nameTok.kind !== "exprHead") {
         reject(c.src, c.peekLo(), `expected a member name after \`.\``);
       }
       const name = c.wordName();
@@ -1508,7 +1508,7 @@ function exprWordPrimary(c: Cursor, constructors: boolean, lo: number): Expr {
   let name: string;
   if (nameTok.kind === "word") {
     name = c.wordName();
-  } else if (nameTok.kind === "keyword" || nameTok.kind === "context" || nameTok.kind === "typeHead") {
+  } else if (nameTok.kind === "keyword" || nameTok.kind === "context" || nameTok.kind === "typeHead" || nameTok.kind === "exprHead") {
     name = c.wordName();
   } else {
     reject(c.src, lo, `expected a name, found ${describe(c.peek())}`);
@@ -1611,7 +1611,7 @@ function parseConstruct(c: Cursor, head: Expr, constructors: boolean): Expr {
       continue;
     }
     const nameTok = c.peek().tok;
-    if (nameTok.kind !== "word" && nameTok.kind !== "context" && nameTok.kind !== "typeHead"
+    if (nameTok.kind !== "word" && nameTok.kind !== "context" && nameTok.kind !== "typeHead" && nameTok.kind !== "exprHead"
       && !(nameTok.kind === "keyword" && (nameTok.kw === KW.Self || nameTok.kw === KW.View || (nameTok.kw !== KW.Mut && nameTok.kw !== KW.Move)))) {
       reject(c.src, c.peekLo(), "expected a field name");
     }
@@ -2123,7 +2123,7 @@ function parseLetStmt(c: Cursor): Expr {
     rejectCode(c.src, c.peekLo(), "old-syntax", "`let mut` was removed; `let` binds mutably by default, so write `let x` or `let move x`");
   }
   if (nameTok.kind !== "word" && nameTok.kind !== "keyword" && nameTok.kind !== "context"
-    && nameTok.kind !== "typeHead") {
+    && nameTok.kind !== "typeHead" && nameTok.kind !== "exprHead") {
     reject(c.src, c.peekLo(), `expected a name after \`let\`, found ${describe(c.peek())}`);
   }
   const name = c.wordName();
@@ -2688,7 +2688,7 @@ function parseFieldList(c: Cursor): Field[] {
     const vis = parseVis(c);
     const lo = c.peekLo();
     const nameTok = c.peek().tok;
-    if (nameTok.kind !== "word" && nameTok.kind !== "context" && nameTok.kind !== "typeHead"
+    if (nameTok.kind !== "word" && nameTok.kind !== "context" && nameTok.kind !== "typeHead" && nameTok.kind !== "exprHead"
       && !(nameTok.kind === "keyword" && (nameTok.kw === KW.Self || nameTok.kw === KW.View || (nameTok.kw !== KW.Mut && nameTok.kw !== KW.Move)))) reject(c.src, c.peekLo(), "expected a field name");
     const fname = c.wordName();
     c.next();
