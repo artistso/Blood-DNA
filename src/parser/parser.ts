@@ -989,6 +989,12 @@ function exprTypeArgsFollow(c: Cursor): boolean {
     }
     if (t.p === P.Comma && paren === 0) continue;
     if (t.p === P.Semi || t.p === P.FatArrow) return false;
+    // binary operators can't appear inside type arguments — the `<` is a comparison
+    if (depth > 0
+      && (t.p === P.Or || t.p === P.And || t.p === P.Coalesce || t.p === P.Eq || t.p === P.Ne
+        || t.p === P.Le || t.p === P.Add || t.p === P.Sub || t.p === P.Mul || t.p === P.Div
+        || t.p === P.Rem || t.p === P.BitOr || t.p === P.BitXor || t.p === P.BitAnd
+        || t.p === P.Shl)) return false;
     if (c.tokens[i].newline && paren === 0) return false;
   }
   return false;
