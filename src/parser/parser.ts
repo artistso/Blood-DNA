@@ -2785,18 +2785,25 @@ function parseTrait(c: Cursor): Item {
   return { span: c.spanFrom(lo), name, ns: "", attrs: [], vis: "bare", kind: { kind: "trait", generics, members } };
 }
 
-/** `impl [generics] [Trait for] T { members }` or `impl ... ;` */
+/** `impl [generics] Trait for T { members }` or `impl ... ;` */
 function parseImpl(c: Cursor): Item {
   const lo = c.peekLo();
   c.next(); // `impl`
   const generics = parseGenerics(c);
-  let traitTy: Type | null = null;
-  if (c.isCtx(CW.Trait) && c.isKwAt(1, KW.For) && !c.atNewline(1)) {
-    c.next();
+  const traitTy = parseType(c);
+  if (c.isKw(KW.For)) {
     c.next(); // `for`
-    traitTy = parseType(c);
+    const forTy2 = parseType(c);
+    if (c.isCtx(CW.Needs)) {
+      reject(c.src, c.peekLo(), "`needs` is not allowed on an impl; write the bounds on the trait or use a layer");
+    }
+    if (c.eatPunct(P.Semi)) {
+      return { span: c.spanFrom(lo), name: "", ns: "", attrs: [], vis: "bare", kind: { kind: "impl", generics, traitTy, forTy: forTy2, members: [], derived: true } };
+    }
+    const members = parseMembers(c, { allowBody: true });
+    return { span: c.spanFrom(lo), name: "", ns: "", attrs: [], vis: "bare", kind: { kind: "impl", generics, traitTy, forTy: forTy2, members, derived: false } };
   }
-  const forTy = parseType(c);
+  const forTy = { kind: "unit", span: traitTy.span } as Type;
   if (c.isCtx(CW.Needs)) {
     reject(c.src, c.peekLo(), "`needs` is not allowed on an impl; write the bounds on the trait or use a layer");
   }
