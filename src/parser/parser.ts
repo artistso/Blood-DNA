@@ -3126,6 +3126,28 @@ export function parse(src: SourceFile): { items: Item[]; ns: string; nsSpan: Spa
     nsSpan = c.spanFrom(at);
   }
   const items: Item[] = [];
+  // manifest files hold one bare constructor expression (e.g. `Package { .. }`)
+  // instead of item declarations
+  let manifest = false;
+  {
+    let i = c.pos;
+    while (i < c.tokens.length && c.tokens[i].tok.kind === "doc") i++;
+    if (i < c.tokens.length) {
+      const t = c.tokens[i].tok;
+      if (t.kind === "word" && c.isPunctAt(i + 1, P.LBrace)) manifest = true;
+    }
+  }
+  if (manifest) {
+    c.depth = 0;
+    skipDocs(c, "the value");
+    parseExpr(c, true);
+    while (!c.atEnd()) {
+      skipDocs(c, "end of file");
+      if (c.atEnd()) break;
+      reject(c.src, c.peekLo(), "expected end of file after the value");
+    }
+    return { items, ns, nsSpan };
+  }
   while (!c.atEnd()) {
     skipDocs(c, "an item");
     if (c.atEnd()) break;
