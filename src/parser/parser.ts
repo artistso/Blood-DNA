@@ -2141,10 +2141,22 @@ function parseLetStmt(c: Cursor): Expr {
     reject(c.src, c.peekLo(), `expected a name after \`let\`, found ${describe(c.peek())}`);
   }
   const nameTok2 = c.peek().tok;
-  // `let Some(x) = ..` / `let Ok(x) = ..` — exprHead or word followed by `(` is a pattern
-  if ((nameTok2.kind === "exprHead" || nameTok2.kind === "word" || nameTok2.kind === "typeHead" || nameTok2.kind === "context"
-    || (nameTok2.kind === "keyword" && (nameTok2.kw === KW.Self || nameTok2.kw === KW.View || (nameTok2.kw !== KW.Mut && nameTok2.kw !== KW.Move))))
-    && c.isPunctAt(1, P.LParen)) {
+  // `let Some(x) = ..` / `let Option.Some(x) = ..` — a name path followed by `(` is a pattern
+  const patNameOk = nameTok2.kind === "exprHead" || nameTok2.kind === "word" || nameTok2.kind === "typeHead" || nameTok2.kind === "context"
+    || (nameTok2.kind === "keyword" && (nameTok2.kw === KW.Self || nameTok2.kw === KW.View || (nameTok2.kw !== KW.Mut && nameTok2.kw !== KW.Move)));
+  let patParenAt = patNameOk && c.isPunctAt(1, P.LParen) ? 1 : -1;
+  // scan dotted path: `A.B(` 
+  if (patParenAt < 0 && patNameOk) {
+    let i = 1;
+    while (c.isPunctAt(i, P.Dot)) {
+      i++;
+      const seg = c.peek(i).tok;
+      if (seg.kind !== "word" && seg.kind !== "context" && seg.kind !== "typeHead" && seg.kind !== "keyword" && seg.kind !== "exprHead") break;
+      i++;
+    }
+    if (c.isPunctAt(i, P.LParen)) patParenAt = i;
+  }
+  if (patParenAt >= 0) {
     const pat = parsePattern(c, true);
     let ty: Type | null = null;
     if (c.isPunct(P.Colon)) {
