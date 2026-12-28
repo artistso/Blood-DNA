@@ -1281,7 +1281,18 @@ function exprStrong(c: Cursor, constructors: boolean): Expr {
       lastProp = true;
       continue;
     }
-    if (t.kind === "punct" && t.p === P.LBrace && !c.atNewline()) {      if ((c.matchHeader === null || c.depth > c.matchHeaderDepth + 1)
+    if (t.kind === "punct" && t.p === P.LBrace && !c.atNewline()) {
+      // `f { ... }` — a call with a block-closure argument, not a struct literal
+      const bh = (c.matchHeader === null || c.depth > c.matchHeaderDepth + 1)
+        ? blockClosureHeader(c) : null;
+      if (bh) {
+        const args: CallArg[] = [{ binder: "view" as Binder, value: parseBlockClosureWith(c, bh, constructors) }];
+        base = { kind: "call", span: c.spanFrom(base.span.lo), callee: base, typeArgs: [], args };
+        canTag = false;
+        lastProp = false;
+        continue;
+      }
+      if ((c.matchHeader === null || c.depth > c.matchHeaderDepth + 1)
         && (constructors || (c.ifCondDepth !== 0 && c.depth >= c.ifCondDepth && c.ifCondPreferFields))
         && (base.kind === "path" || base.kind === "field" || base.kind === "implicitVariant" || base.kind === "spliceField")) {
         base = parseConstruct(c, base, constructors);
@@ -1780,6 +1791,25 @@ function blockClosureHeader(c: Cursor): "binders" | "parenReturn" | "parenMissin
         j += 1;
       }
     }
+    // `a, b =>` — multiple unnamed closure params, comma-separated
+    if (c.isPunctAt(wi + 1, P.Comma) && !c.atNewline(wi + 1)) {
+      let j = c.pos + wi + 2;
+      let depth = 0;
+      while (j < c.tokens.length) {
+        const tk = c.tokens[j].tok;
+        if (tk.kind === "punct") {
+          if (tk.p === P.LParen || tk.p === P.LBracket || tk.p === P.LBrace) depth += 1;
+          else if (tk.p === P.RParen || tk.p === P.RBracket || tk.p === P.RBrace) {
+            if (depth === 0) break;
+            depth -= 1;
+          } else if (tk.p === P.FatArrow && depth === 0 && !c.tokens[j].newline) return "unparenReturn";
+          else if (tk.p === P.Comma && depth === 0) { j += 1; continue; }
+          else if (tk.p === P.Semi && depth === 0) break;
+        }
+        if (c.tokens[j].newline && depth === 0 && tk.kind !== "number" && tk.kind !== "word") break;
+        j += 1;
+      }
+    }
   }
   return null;
 }
@@ -1822,21 +1852,26 @@ function parseBlockClosureWith(c: Cursor, header: "binders" | "parenReturn" | "p
     expectPunct(c, P.RParen);
     if (header === "parenReturn") ret = parseOptionalArrow(c);
   } else {
-    let binder: Binder = "view";
-    if (eatMove(c)) binder = "move";
-    else if (eatMut(c)) binder = "mut";
-    const nameTok = c.peek().tok;
-    if (nameTok.kind !== "word" && nameTok.kind !== "context") reject(c.src, c.peekLo(), "expected a closure parameter");
-    const pname = c.wordName();
-    const pspan = c.peek().span;
-    c.next();
-    // `name: Type` — labeled closure param with type annotation
-    let pty: Type | null = null;
-    if (c.isPunct(P.Colon)) {
+    // unparenReturn: `name =>`, `name: Type =>`, `mut name =>`, or `a, b =>`
+    params = [];
+    while (true) {
+      let binder: Binder = "view";
+      if (eatMove(c)) binder = "move";
+      else if (eatMut(c)) binder = "mut";
+      const nameTok = c.peek().tok;
+      if (nameTok.kind !== "word" && nameTok.kind !== "context") reject(c.src, c.peekLo(), "expected a closure parameter");
+      const pname = c.wordName();
+      const pspan = c.peek().span;
       c.next();
-      pty = parseType(c);
+      // `name: Type` — labeled closure param with type annotation
+      let pty: Type | null = null;
+      if (c.isPunct(P.Colon)) {
+        c.next();
+        pty = parseType(c);
+      }
+      params.push({ name: pname, binder, ty: pty, span: pspan });
+      if (!c.eatPunct(P.Comma)) break;
     }
-    params = [{ name: pname, binder, ty: pty, span: pspan }];
   }
   expectPunct(c, P.FatArrow, "expected `=>` in the closure header");
   let body: Expr;
