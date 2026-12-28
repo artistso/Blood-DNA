@@ -2790,7 +2790,7 @@ function parseContracts(c: Cursor): Contract[] {
     const ensures = c.isKw(KW.Ensures);
     const lo = c.peekLo();
     c.next();
-    const cond = c.isPunct(P.LBrace) && !c.atNewline() ? parseBlock(c) : parseExpr(c, true);
+    const cond = c.isPunct(P.LBrace) && !c.atNewline() ? parseBlock(c) : parseExpr(c, false);
     out.push({ span: c.spanFrom(lo), ensures, cond });
   }
   return out;
