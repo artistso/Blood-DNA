@@ -1,0 +1,39 @@
+name: Android NDK ABI symbol probe
+on:
+  push:
+    branches: ['cursor/dot-dna-compiler-android-experiment-20261228']
+    paths: ['experiments/android-abi/probe.py', '.github/workflows/android-abi-probe.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  symbol-probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Use pinned NDK r27d
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk="$ANDROID_HOME/ndk/27.3.13750724"
+          if [ ! -f "$ndk/source.properties" ]; then sdkmanager 'ndk;27.3.13750724'; fi
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+      - name: Audit exported dynamic symbols and independently cross-link probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 experiments/android-abi/probe.py --ndk "$ANDROID_NDK_HOME" --out android-abi-receipt
+          cat android-abi-receipt/matrix.tsv
+      - name: Upload receipt (logs and metadata only, no target executables)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-ndk-r27d-abi-probe-receipt
+          path: android-abi-receipt/
+          if-no-files-found: warn
+          retention-days: 30
