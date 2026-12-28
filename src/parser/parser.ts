@@ -1450,7 +1450,7 @@ function exprPrimary(c: Cursor, constructors: boolean): Expr {
         return inner;
       }
       if (p === P.LBracket) {
-        return parseListExpr(c, constructors);
+        return parseListExpr(c);
       }
       if (p === P.BitOr || p === P.Or) {
         return parsePipeClosure(c, constructors);
@@ -1880,14 +1880,14 @@ function parsePipeClosure(c: Cursor, constructors: boolean): Expr {
 
 // -- list / comprehension -------------------------------------------------------
 
-function parseListExpr(c: Cursor, constructors: boolean): Expr {
+function parseListExpr(c: Cursor): Expr {
   const lo = c.peekLo();
   c.next(); // `[`
   if (c.isPunct(P.RBracket)) {
     c.next();
     return { kind: "list", span: c.spanFrom(lo), items: [] };
   }
-  const first = parseExpr(c, constructors);
+  const first = parseExpr(c, true);
   if (c.isPunct(P.Semi)) {
     // repeat literal: `[v; N]`
     c.next(); // `;`
@@ -1902,7 +1902,7 @@ function parseListExpr(c: Cursor, constructors: boolean): Expr {
     // comprehension: `[item for pat in src if filter]`
     const item = first;
     expectKw(c, KW.For);
-    const pat = parsePattern(c, constructors);
+    const pat = parsePattern(c, true);
     let ty: Type | null = null;
     if (c.isPunct(P.Colon)) {
       c.next();
@@ -1912,10 +1912,10 @@ function parseListExpr(c: Cursor, constructors: boolean): Expr {
     let access: Binder = "view";
     if (eatMove(c)) access = "move";
     else if (eatMut(c)) access = "mut";
-    const source = parseForSource(c, constructors, access);
+    const source = parseForSource(c, true, access);
     let filter: Expr | null = null;
     if (c.eatKw(KW.If)) {
-      filter = parseExpr(c, constructors);
+      filter = parseExpr(c, true);
     }
     expectPunct(c, P.RBracket);
     return { kind: "comprehension", span: c.spanFrom(lo), item, pat, ty, source, filter };
@@ -1926,7 +1926,7 @@ function parseListExpr(c: Cursor, constructors: boolean): Expr {
     if (c.isPunct(P.Range) && c.isPunctAt(1, P.Dollar)) {
       reject(c.src, c.peekLo(), "list splices are not supported in this milestone");
     }
-    items.push(parseExpr(c, constructors));
+    items.push(parseExpr(c, true));
     parseSep(c, P.RBracket, "comma, newline");
   }
   expectPunct(c, P.RBracket);
