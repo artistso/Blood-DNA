@@ -10,7 +10,9 @@ AArch64 ELF64 little-endian ET_DYN executable with an executable entry and
 PT_INTERP `/system/bin/linker64`, and packages it. The v1 limits are 16 MiB for
 executable bytes and 1–1024 ELF program headers. Each segment offset/file extent
 must be within the file (even a zero-length extent's offset); PT_LOAD file size
-must not exceed memory size. The entry must be inside file-backed executable
+must not exceed memory size. For parity with RNA's signed-safe parser, entry
+must be positive, and PT_LOAD virtual address/memory size nonnegative, each
+at most 2^63−1. Exactly one PT_INTERP must be present. The entry must be inside file-backed executable
 PT_LOAD bytes, not just its zero-filled memory tail. Device execution remains
 explicitly `not_attempted` in the build report.
 

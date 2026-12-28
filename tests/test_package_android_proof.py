@@ -13,11 +13,11 @@ spec.loader.exec_module(packager)
 
 
 def fixture(machine=183, etype=3, interp=packager.INTERP, flags=5, phnum=2,
-            entry=0x1000, load_filesz=1, load_memsz=1):
+            entry=0x1000, load_filesz=1, load_memsz=1, load_address=0x1000):
     header = b"\x7fELF\x02\x01\x01" + bytes(9)
     header += struct.pack("<HHIQQQIHHHHHH", etype, machine, 1, entry, 64, 0, 0, 64, 56, phnum, 0, 0, 0)
     data_offset = 64 + phnum * 56
-    load = struct.pack("<IIQQQQQQ", 1, flags, data_offset, 0x1000, 0, load_filesz, load_memsz, 4096)
+    load = struct.pack("<IIQQQQQQ", 1, flags, data_offset, load_address, 0, load_filesz, load_memsz, 4096)
     loader = struct.pack("<IIQQQQQQ", 3, 4, data_offset + 1, 0, 0, len(interp), len(interp), 1)
     return header + load + loader + bytes((phnum - 2) * 56) + b"\x00" + interp
 
@@ -67,6 +67,22 @@ class PackagerTests(unittest.TestCase):
         packager.verify_elf(data + bytes(packager.MAX_BYTES - len(data)))
         with self.assertRaisesRegex(ValueError, "16 MiB"):
             packager.verify_elf(data + bytes(packager.MAX_BYTES + 1 - len(data)))
+
+    def test_signed_safe_elf_address_subset(self):
+        limit = (1 << 63) - 1
+        packager.verify_elf(fixture(entry=limit, load_address=limit, load_memsz=limit))
+        with self.assertRaisesRegex(ValueError, "program header"):
+            packager.verify_elf(fixture(entry=limit + 1, load_address=limit + 1))
+        with self.assertRaisesRegex(ValueError, "PT_LOAD"):
+            packager.verify_elf(fixture(load_address=limit + 1))
+        with self.assertRaisesRegex(ValueError, "PT_LOAD"):
+            packager.verify_elf(fixture(load_memsz=limit + 1))
+
+    def test_duplicate_interpreter_rejected(self):
+        malformed = bytearray(fixture(phnum=3))
+        malformed[64 + 2 * 56 : 64 + 3 * 56] = malformed[64 + 56 : 64 + 2 * 56]
+        with self.assertRaisesRegex(ValueError, "exactly one"):
+            packager.verify_elf(malformed)
 
     def test_existing_output_not_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:

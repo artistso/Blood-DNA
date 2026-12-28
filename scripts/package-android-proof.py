@@ -9,6 +9,7 @@ import sys
 FILE = "libblood_program.so"
 MAX_BYTES = 16 * 1024 * 1024
 MAX_PROGRAM_HEADERS = 1024
+MAX_SIGNED_ELF_VALUE = (1 << 63) - 1
 INTERP = b"/system/bin/linker64\x00"
 
 
@@ -23,9 +24,9 @@ def verify_elf(data: bytes) -> None:
     ehsize, phentsize, phnum = header[7:10]
     if (etype, machine, version, ehsize, phentsize) != (3, 183, 1, 64, 56):
         raise ValueError("expected Android AArch64 ET_DYN ELF")
-    if not entry or not 1 <= phnum <= MAX_PROGRAM_HEADERS or phoff < 64 or phoff + phentsize * phnum > len(data):
+    if not 1 <= entry <= MAX_SIGNED_ELF_VALUE or not 1 <= phnum <= MAX_PROGRAM_HEADERS or phoff < 64 or phoff + phentsize * phnum > len(data):
         raise ValueError("invalid ELF program header table")
-    interpreters = []
+    interpreters = 0
     executable_entry = False
     for i in range(phnum):
         ptype, flags, offset, vaddr, _, filesz, memsz, _ = struct.unpack_from(
@@ -34,13 +35,15 @@ def verify_elf(data: bytes) -> None:
         if offset > len(data) or filesz > len(data) - offset:
             raise ValueError("truncated ELF segment")
         if ptype == 3:
-            interpreters.append(data[offset : offset + filesz])
+            interpreters += 1
+            if interpreters != 1 or filesz != len(INTERP) or data[offset : offset + filesz] != INTERP:
+                raise ValueError("expected exactly one Android linker64 interpreter")
         if ptype == 1:
-            if filesz > memsz:
+            if vaddr > MAX_SIGNED_ELF_VALUE or memsz > MAX_SIGNED_ELF_VALUE or filesz > memsz:
                 raise ValueError("invalid PT_LOAD segment")
             if flags & 1 and vaddr <= entry and entry - vaddr < filesz:
                 executable_entry = True
-    if interpreters != [INTERP] or not executable_entry:
+    if interpreters != 1 or not executable_entry:
         raise ValueError("expected Android linker64 PIE executable with executable entry")
 
 
