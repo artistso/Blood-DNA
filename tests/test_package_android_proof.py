@@ -12,13 +12,14 @@ packager = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(packager)
 
 
-def fixture(machine=183, etype=3, interp=packager.INTERP, flags=5):
+def fixture(machine=183, etype=3, interp=packager.INTERP, flags=5, phnum=2,
+            entry=0x1000, load_filesz=1, load_memsz=1):
     header = b"\x7fELF\x02\x01\x01" + bytes(9)
-    header += struct.pack("<HHIQQQIHHHHHH", etype, machine, 1, 0x1000, 64, 0, 0, 64, 56, 2, 0, 0, 0)
-    data_offset = 64 + 2 * 56
-    load = struct.pack("<IIQQQQQQ", 1, flags, data_offset, 0x1000, 0, 1, 1, 4096)
+    header += struct.pack("<HHIQQQIHHHHHH", etype, machine, 1, entry, 64, 0, 0, 64, 56, phnum, 0, 0, 0)
+    data_offset = 64 + phnum * 56
+    load = struct.pack("<IIQQQQQQ", 1, flags, data_offset, 0x1000, 0, load_filesz, load_memsz, 4096)
     loader = struct.pack("<IIQQQQQQ", 3, 4, data_offset + 1, 0, 0, len(interp), len(interp), 1)
-    return header + load + loader + b"\x00" + interp
+    return header + load + loader + bytes((phnum - 2) * 56) + b"\x00" + interp
 
 
 class PackagerTests(unittest.TestCase):
@@ -39,6 +40,33 @@ class PackagerTests(unittest.TestCase):
         for data in (fixture(machine=62), fixture(etype=2), fixture(interp=b"/wrong\x00"), fixture(flags=4), fixture()[:-1], b"not elf"):
             with self.subTest(data=data[:20]), self.assertRaises(ValueError):
                 packager.verify_elf(data)
+
+    def test_program_header_bounds(self):
+        packager.verify_elf(fixture(phnum=1024))
+        with self.assertRaisesRegex(ValueError, "program header table"):
+            packager.verify_elf(fixture(phnum=1025))
+        with self.assertRaisesRegex(ValueError, "program header table"):
+            packager.verify_elf(fixture(phnum=3)[:64 + 2 * 56])
+
+    def test_entry_must_be_file_backed_and_load_sizes_consistent(self):
+        packager.verify_elf(fixture(load_memsz=2))
+        with self.assertRaisesRegex(ValueError, "entry"):
+            packager.verify_elf(fixture(entry=0x1001, load_memsz=2))
+        with self.assertRaisesRegex(ValueError, "PT_LOAD"):
+            packager.verify_elf(fixture(load_filesz=2, load_memsz=1))
+        with self.assertRaisesRegex(ValueError, "truncated"):
+            packager.verify_elf(fixture(load_filesz=1000, load_memsz=1000))
+
+    def test_empty_segment_offset_and_size_bounds(self):
+        malformed = bytearray(fixture(phnum=3))
+        struct.pack_into("<IIQQQQQQ", malformed, 64 + 2 * 56, 4, 0,
+                         len(malformed) + 1, 0, 0, 0, 0, 1)
+        with self.assertRaisesRegex(ValueError, "truncated"):
+            packager.verify_elf(malformed)
+        data = fixture()
+        packager.verify_elf(data + bytes(packager.MAX_BYTES - len(data)))
+        with self.assertRaisesRegex(ValueError, "16 MiB"):
+            packager.verify_elf(data + bytes(packager.MAX_BYTES + 1 - len(data)))
 
     def test_existing_output_not_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -7,7 +7,11 @@ self-hosting. Upstream is pre-alpha and the TLS stack is unaudited.
 
 The build runs Blood unit tests, cross-compiles `hello.main`, validates an
 AArch64 ELF64 little-endian ET_DYN executable with an executable entry and
-PT_INTERP `/system/bin/linker64`, and packages it. Device execution remains
+PT_INTERP `/system/bin/linker64`, and packages it. The v1 limits are 16 MiB for
+executable bytes and 1–1024 ELF program headers. Each segment offset/file extent
+must be within the file (even a zero-length extent's offset); PT_LOAD file size
+must not exceed memory size. The entry must be inside file-backed executable
+PT_LOAD bytes, not just its zero-filled memory tail. Device execution remains
 explicitly `not_attempted` in the build report.
 
 ```

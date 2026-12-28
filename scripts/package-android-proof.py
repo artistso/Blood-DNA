@@ -8,11 +8,14 @@ import sys
 
 FILE = "libblood_program.so"
 MAX_BYTES = 16 * 1024 * 1024
+MAX_PROGRAM_HEADERS = 1024
 INTERP = b"/system/bin/linker64\x00"
 
 
 def verify_elf(data: bytes) -> None:
     # ELF64, little-endian, current version; ET_DYN is necessary for Android PIE.
+    if len(data) > MAX_BYTES:
+        raise ValueError("proof exceeds 16 MiB")
     if len(data) < 64 or data[:7] != b"\x7fELF\x02\x01\x01":
         raise ValueError("expected little-endian ELF64")
     header = struct.unpack_from("<HHIQQQIHHHHHH", data, 16)
@@ -20,7 +23,7 @@ def verify_elf(data: bytes) -> None:
     ehsize, phentsize, phnum = header[7:10]
     if (etype, machine, version, ehsize, phentsize) != (3, 183, 1, 64, 56):
         raise ValueError("expected Android AArch64 ET_DYN ELF")
-    if not entry or not phnum or phoff < 64 or phoff + phentsize * phnum > len(data):
+    if not entry or not 1 <= phnum <= MAX_PROGRAM_HEADERS or phoff < 64 or phoff + phentsize * phnum > len(data):
         raise ValueError("invalid ELF program header table")
     interpreters = []
     executable_entry = False
@@ -28,14 +31,14 @@ def verify_elf(data: bytes) -> None:
         ptype, flags, offset, vaddr, _, filesz, memsz, _ = struct.unpack_from(
             "<IIQQQQQQ", data, phoff + i * phentsize
         )
-        if filesz and offset + filesz > len(data):
+        if offset > len(data) or filesz > len(data) - offset:
             raise ValueError("truncated ELF segment")
         if ptype == 3:
             interpreters.append(data[offset : offset + filesz])
         if ptype == 1:
             if filesz > memsz:
                 raise ValueError("invalid PT_LOAD segment")
-            if flags & 1 and vaddr <= entry < vaddr + filesz:
+            if flags & 1 and vaddr <= entry and entry - vaddr < filesz:
                 executable_entry = True
     if interpreters != [INTERP] or not executable_entry:
         raise ValueError("expected Android linker64 PIE executable with executable entry")
