@@ -1560,8 +1560,16 @@ function exprPrimary(c: Cursor, constructors: boolean): Expr {
     }
     case "word":
     case "context":
-    case "typeHead":
+    case "typeHead": {
+      // standalone `catch { .. }` — a catch block with labeled closure params
+      if (t.kind === "context" && t.kw === CW.Catch && c.isPunctAt(1, P.LBrace)) {
+        c.next(); // `catch`
+        const arms = parseMatchArms(c);
+        const passOn = arms.some((a) => a.pat.kind === "wildcard" && a.body.kind === "propagate");
+        return { kind: "try", span: c.spanFrom(lo), body: { kind: "lit", span: c.spanFrom(lo), spelling: "()" }, arms, passOn };
+      }
       return exprWordPrimary(c, constructors, lo);
+    }
     default:
       reject(c.src, lo, `expected an expression, found ${describe(c.peek())}`);
   }
@@ -1718,7 +1726,7 @@ function parseConstruct(c: Cursor, head: Expr, constructors: boolean): Expr {
     c.next();
     if (c.isPunct(P.Colon)) {
       c.next();
-      fields.push({ name, value: parseExpr(c, constructors), shorthand: false });
+      fields.push({ name, value: parseExpr(c, true), shorthand: false });
     } else {
       fields.push({ name, value: { kind: "path", span: c.spanFrom(c.peekLo()), name }, shorthand: true });
     }
