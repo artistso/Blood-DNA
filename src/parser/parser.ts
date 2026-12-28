@@ -1129,7 +1129,7 @@ function exprBinOp(c: Cursor, constructors: boolean, minPrec: number, stopRange:
       c.next();
       if (isNewline && c.isPunct(P.LParen)) {
         // newline-leading `is(` is a call to `is`
-        const args = exprArgs(c, constructors);
+        const args = exprArgs(c);
         left = { kind: "call", span: c.spanFrom(lo), callee: { kind: "path", span: { lo, hi: lo }, name: "is" }, typeArgs: [], args };
         continue;
       }
@@ -1234,7 +1234,7 @@ function exprStrong(c: Cursor, constructors: boolean): Expr {
       if (c.isPunct(P.Lt) && exprTypeArgsFollow(c)) {
         const typeArgs = parseTypeArgs(c);
         if (!c.atNewline() && c.isPunct(P.LParen)) {
-          const args = exprArgs(c, constructors);
+          const args = exprArgs(c);
           exprTrailing(c, constructors, args);
           base = { kind: "dotCall", span: c.spanFrom(base.span.lo), recv: base, member: name, typeArgs, args };
         } else {
@@ -1258,7 +1258,7 @@ function exprStrong(c: Cursor, constructors: boolean): Expr {
     }
     if (t.kind === "punct" && t.p === P.LParen && !c.atNewline()) {
       if (lastProp) reject(c.src, c.peekLo(), "put '?' after the call: f(x)?");
-      const args = exprArgs(c, constructors);
+      const args = exprArgs(c);
       exprTrailing(c, constructors, args);
       base = { kind: "call", span: c.spanFrom(base.span.lo), callee: base, typeArgs: [], args };
       canTag = false;
@@ -1615,7 +1615,7 @@ function exprWordPrimary(c: Cursor, constructors: boolean, lo: number): Expr {
   if (c.isPunct(P.Lt) && exprTypeArgsFollow(c)) {
     const typeArgs = parseTypeArgs(c);
     if (!c.atNewline() && c.isPunct(P.LParen)) {
-      const args = exprArgs(c, constructors);
+      const args = exprArgs(c);
       exprTrailing(c, constructors, args);
       return { kind: "call", span: c.spanFrom(lo), callee: path, typeArgs, args };
     }
@@ -1641,7 +1641,7 @@ interface RawArg {
   label: string | null;
 }
 
-function exprArgs(c: Cursor, constructors: boolean): CallArg[] {
+function exprArgs(c: Cursor): CallArg[] {
   if (!c.eatPunct(P.LParen)) {
     reject(c.src, c.peekLo(), "expected `(`");
   }
@@ -1657,7 +1657,7 @@ function exprArgs(c: Cursor, constructors: boolean): CallArg[] {
       c.next();
       c.next(); // `:`
     }
-    const value = parseExpr(c, constructors);
+    const value = parseExpr(c, true);
     raw.push({ binder, value, label });
     parseSep(c, P.RParen, "comma, newline");
   }
