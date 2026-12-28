@@ -989,7 +989,7 @@ function exprTypeArgsFollow(c: Cursor): boolean {
       continue;
     }
     if (t.p === P.Comma && paren === 0) continue;
-    if (t.p === P.Semi || t.p === P.FatArrow) return false;
+    if (paren === 0 && (t.p === P.Semi || t.p === P.FatArrow)) return false;
     // binary operators can't appear inside type arguments — the `<` is a comparison
     if (depth > 0
       && (t.p === P.Or || t.p === P.And || t.p === P.Coalesce || t.p === P.Eq || t.p === P.Ne
@@ -1659,9 +1659,6 @@ function regroupArgs(c: Cursor, raw: RawArg[]): CallArg[] {
   const labeled = raw.filter((r) => r.label !== null);
   if (labeled.length === 0) return raw.map((r) => ({ binder: r.binder, value: r.value }));
   const positional = raw.filter((r) => r.label === null);
-  if (positional.length > 1) {
-    reject(c.src, positional[1].value.span.lo, "only one positional argument may precede labeled fields");
-  }
   const fields: ExprField[] = labeled.map((r) => ({ name: r.label!, value: r.value, shorthand: false }));
   const head: Expr = { kind: "implicitVariant", span: { lo: fields[0].value.span.lo, hi: fields[0].value.span.lo }, name: "" };
   const construct: Expr = {
@@ -1671,7 +1668,15 @@ function regroupArgs(c: Cursor, raw: RawArg[]): CallArg[] {
     fields,
     update: positional.length > 0 ? positional[0].value : null,
   };
-  return [{ binder: "view", value: construct }];
+  // one positional becomes the construct's update; multiple positionals stay
+  // as separate args with the labeled fields folded into a trailing construct
+  if (positional.length <= 1) {
+    return [{ binder: "view", value: construct }];
+  }
+  return [
+    ...positional.map((r) => ({ binder: r.binder, value: r.value })),
+    { binder: "view", value: construct },
+  ];
 }
 
 // -- constructs ----------------------------------------------------------------
