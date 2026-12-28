@@ -1754,8 +1754,11 @@ function blockClosureHeader(c: Cursor): "binders" | "parenReturn" | "parenMissin
     if (after.kind === "punct" && after.p === P.FatArrow) return "parenMissing";
     return null;
   }
-  // `name =>`
-  if (next.kind === "word" && c.isPunctAt(2, P.FatArrow) && !c.atNewline(2)) return "unparenReturn";
+  // `name =>` or `mut name =>` or `move name =>`
+  let wi = 1;
+  if (c.peek(wi).tok.kind === "keyword" && (c.peek(wi).tok as { kw: string }).kw === "mut") wi = 2;
+  else if (c.peek(wi).tok.kind === "keyword" && (c.peek(wi).tok as { kw: string }).kw === "move") wi = 2;
+  if (c.peek(wi).tok.kind === "word" && c.isPunctAt(wi + 1, P.FatArrow) && !c.atNewline(wi + 1)) return "unparenReturn";
   return null;
 }
 
@@ -1797,9 +1800,12 @@ function parseBlockClosureWith(c: Cursor, header: "binders" | "parenReturn" | "p
     expectPunct(c, P.RParen);
     if (header === "parenReturn") ret = parseOptionalArrow(c);
   } else {
+    let binder: Binder = "view";
+    if (eatMove(c)) binder = "move";
+    else if (eatMut(c)) binder = "mut";
     const nameTok = c.peek().tok;
     if (nameTok.kind !== "word" && nameTok.kind !== "context") reject(c.src, c.peekLo(), "expected a closure parameter");
-    params = [{ name: c.wordName(), binder: "view", ty: null, span: c.peek().span }];
+    params = [{ name: c.wordName(), binder, ty: null, span: c.peek().span }];
     c.next();
   }
   expectPunct(c, P.FatArrow, "expected `=>` in the closure header");
