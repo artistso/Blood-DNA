@@ -367,7 +367,7 @@ function ifCondReadsConstructors(c: Cursor): boolean {
   while (i < n) {
     const kind = c.tokens[i].tok;
     if (kind.kind === "end") return false;
-    if (kind.kind === "context" && depth === 0 && kind.kw === CW.Is) return false;
+    if (kind.kind === "context" && kind.kw === CW.Is) return false;
     if (kind.kind === "punct") {
       const p = kind.p;
       if (p === P.Semi && depth === 0) return false;
