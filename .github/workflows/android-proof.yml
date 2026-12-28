@@ -1,0 +1,59 @@
+name: Blood-DNA Android proof
+on:
+  push:
+    branches: [main, 'cursor/**']
+    paths: ['scripts/**', 'tests/**', 'examples/**', 'licenses/**', '.github/workflows/android-proof.yml', 'LICENSE', 'NOTICE.md']
+  pull_request:
+    paths: ['scripts/**', 'tests/**', 'examples/**', 'licenses/**', '.github/workflows/android-proof.yml', 'LICENSE', 'NOTICE.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify packaging logic and shell syntax
+        run: |
+          python3 -m unittest discover -s tests -v
+          sh -n scripts/build-android-hello.sh
+      - name: Install exact Blood release
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/blood-0.0.24-linux-x86_64.tar.gz"
+          curl -q --proto '=https' --tlsv1.2 --fail --location --retry 3 --connect-timeout 30 --max-time 300 \
+            --output "$archive" https://github.com/anomalyco/blood/releases/download/v0.0.24/blood-0.0.24-linux-x86_64.tar.gz
+          echo "e17a873659d8efbc8b772a50fdfda5d4caa34918f03d69b7bbc519028aceda94  $archive" | sha256sum --check
+          toolchain="$RUNNER_TEMP/blood-0.0.24"
+          mkdir "$toolchain"
+          tar --extract --gzip --file "$archive" --directory "$toolchain" --no-same-owner --no-same-permissions
+          test -s "$toolchain/std-store/sysroot.k2"
+          chmod +x "$toolchain/blood"
+          BLOOD_TOOLCHAIN=local BLOOD_TOOLCHAIN_AUTO=0 BLOOD_CALLS=off "$toolchain/blood" --version
+          echo "$toolchain" >> "$GITHUB_PATH"
+      - name: Install Android NDK r27d if needed
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk="$ANDROID_HOME/ndk/27.3.13750724"
+          if [ ! -f "$ndk/source.properties" ]; then sdkmanager 'ndk;27.3.13750724'; fi
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+      - name: Test, compile and package Android proof
+        run: |
+          scripts/build-android-hello.sh
+          file out/android-arm64/libblood_program.so
+          readelf -h -l out/android-arm64/libblood_program.so
+          cat out/android-arm64/build-report.json
+      - name: Upload proof package (not device-run evidence)
+        uses: actions/upload-artifact@v4
+        with:
+          name: dna-android-arm64-proof
+          path: out/android-arm64/
+          if-no-files-found: error
+          retention-days: 30

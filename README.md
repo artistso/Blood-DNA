@@ -32,13 +32,28 @@ production. We build on it anyway, eyes open.
 
 ## Build the proof
 
+This is an upstream Blood compiler distribution/integration milestone, not a new
+compiler implementation or evidence of on-device compilation. On Linux x86-64,
+use [Blood v0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24)
+and [Android NDK r27d (27.3.13750724)](https://developer.android.com/ndk/downloads).
+The GitHub Actions workflow pins the release archive SHA-256. Set the path to
+your installed toolchain and NDK before running:
+
 ```sh
-curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
-sh install.sh
-export PATH="$HOME/.blood/bin:$PATH"
-export ANDROID_NDK_HOME=/path/to/android-ndk-r27d   # API 28+
+export PATH="/path/to/blood-0.0.24:$PATH"
+export ANDROID_NDK_HOME=/path/to/android-ndk-r27d
 scripts/build-android-hello.sh
 ```
+
+A fresh output directory is required (default `out/android-arm64`; optional first
+argument overrides it). Unit tests run, compiler and NDK versions are checked,
+and the package is validated structurally as an AArch64 Android PIE executable.
+Exact versions are pinned; bit-for-bit reproducibility has not been established.
+
+See [DNA → RNA package contract](docs/artifact-contract.md) for manifest, APK
+placement, trust boundary and acceptance criteria. The artifact is not a JNI
+library and neither the ELF verification nor successful cross-compilation proves
+it runs on a physical tablet.
 
 ## Direction
 

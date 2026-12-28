@@ -1,3 +1,5 @@
 .cache/
 hello-android-arm64
 *.ll/
+out/
+__pycache__/
