@@ -2709,8 +2709,26 @@ function parseParamList(c: Cursor, opts: ParamOpts): Param[] {
 function parseFromClause(c: Cursor): string[] | null {
   if (!c.isCtx(CW.From)) return null;
   c.next();
-  const path = parseDottedName(c);
-  return path.split(".");
+  // `from path.to.name` — a dotted path
+  if (!c.isPunct(P.LBrace)) {
+    const path = parseDottedName(c);
+    return path.split(".");
+  }
+  // `from { param1, param2 }` — a brace-enclosed list of parameter names
+  c.next(); // `{`
+  const names: string[] = [];
+  while (!c.isPunct(P.RBrace) && !c.atEnd()) {
+    const t = c.peek().tok;
+    if (t.kind !== "word") reject(c.src, c.peekLo(), `expected a parameter name in \`from\` clause, found ${describe(c.peek())}`);
+    names.push(c.wordName());
+    c.next();
+    if (c.isPunct(P.Comma)) { c.next(); continue; }
+    if (c.isPunct(P.RBrace)) break;
+    if (c.atNewline() && !c.isPunct(P.RBrace)) { c.next(); continue; }
+    reject(c.src, c.peekLo(), "expected `,` or `}` in `from` clause");
+  }
+  expectPunct(c, P.RBrace);
+  return names;
 }
 
 function parseNeedsAndFails(c: Cursor): { needs: Type[] | null; fails: FailsRow } {
