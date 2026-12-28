@@ -1754,11 +1754,33 @@ function blockClosureHeader(c: Cursor): "binders" | "parenReturn" | "parenMissin
     if (after.kind === "punct" && after.p === P.FatArrow) return "parenMissing";
     return null;
   }
-  // `name =>` or `mut name =>` or `move name =>`
+  // `name =>`, `mut name =>`, `move name =>`, or `name: Type =>`
   let wi = 1;
   if (c.peek(wi).tok.kind === "keyword" && (c.peek(wi).tok as { kw: string }).kw === "mut") wi = 2;
   else if (c.peek(wi).tok.kind === "keyword" && (c.peek(wi).tok as { kw: string }).kw === "move") wi = 2;
-  if (c.peek(wi).tok.kind === "word" && c.isPunctAt(wi + 1, P.FatArrow) && !c.atNewline(wi + 1)) return "unparenReturn";
+  if (c.peek(wi).tok.kind === "word") {
+    if (c.isPunctAt(wi + 1, P.FatArrow) && !c.atNewline(wi + 1)) return "unparenReturn";
+    // `name: Type =>` — labeled closure param with type
+    if (c.isPunctAt(wi + 1, P.Colon) && !c.atNewline(wi + 1)) {
+      // find the `=>` after the type
+      let j = c.pos + wi + 2;
+      let depth = 0;
+      while (j < c.tokens.length) {
+        const tk = c.tokens[j].tok;
+        if (tk.kind === "punct") {
+          if (tk.p === P.LParen || tk.p === P.LBracket || tk.p === P.LBrace) depth += 1;
+          else if (tk.p === P.RParen || tk.p === P.RBracket || tk.p === P.RBrace) {
+            if (depth === 0) break;
+            depth -= 1;
+          } else if (tk.p === P.FatArrow && depth === 0 && !c.tokens[j].newline) return "unparenReturn";
+          else if (tk.p === P.Comma && depth === 0) break;
+          else if (tk.p === P.Semi && depth === 0) break;
+        }
+        if (c.tokens[j].newline && depth === 0 && tk.kind !== "number" && tk.kind !== "word") break;
+        j += 1;
+      }
+    }
+  }
   return null;
 }
 
@@ -1805,8 +1827,16 @@ function parseBlockClosureWith(c: Cursor, header: "binders" | "parenReturn" | "p
     else if (eatMut(c)) binder = "mut";
     const nameTok = c.peek().tok;
     if (nameTok.kind !== "word" && nameTok.kind !== "context") reject(c.src, c.peekLo(), "expected a closure parameter");
-    params = [{ name: c.wordName(), binder, ty: null, span: c.peek().span }];
+    const pname = c.wordName();
+    const pspan = c.peek().span;
     c.next();
+    // `name: Type` — labeled closure param with type annotation
+    let pty: Type | null = null;
+    if (c.isPunct(P.Colon)) {
+      c.next();
+      pty = parseType(c);
+    }
+    params = [{ name: pname, binder, ty: pty, span: pspan }];
   }
   expectPunct(c, P.FatArrow, "expected `=>` in the closure header");
   let body: Expr;
