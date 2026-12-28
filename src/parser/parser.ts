@@ -1463,7 +1463,8 @@ function exprPrimary(c: Cursor, constructors: boolean): Expr {
         c.next();
         const numTok = c.peek();
         if (numTok.tok.kind !== "number") {
-          reject(c.src, c.peekLo(), "expected an unsuffixed hole number after `?`");
+          // bare `?` is an error-propagating hole (e.g. `_ => ?`)
+          return { kind: "propagate", span: c.spanFrom(lo), operand: { kind: "lit", span: c.spanFrom(lo), spelling: "()" } };
         }
         if (numTok.text.endsWith("u32") || numTok.text.endsWith("u64")) {
           reject(c.src, numTok.span.lo, "expected unsuffixed hole number");
