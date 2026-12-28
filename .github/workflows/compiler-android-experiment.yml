@@ -1,0 +1,110 @@
+name: Experimental Android compiler cross-link
+on:
+  push:
+    branches: ['cursor/dot-dna-compiler-android-experiment-20261228']
+    paths: ['.github/workflows/compiler-android-experiment.yml', 'docs/compiler-on-android-experiment.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  experimental-cross-link:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: anomalyco/blood
+          ref: 41b020de0f8213cccfbd1d538d937ca0eb4b9c1a
+          path: upstream-blood
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify source and bootstrap seed
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C upstream-blood rev-parse HEAD)" = 41b020de0f8213cccfbd1d538d937ca0eb4b9c1a
+          archive="$RUNNER_TEMP/blood-0.0.24-linux-x86_64.tar.gz"
+          curl -q --proto '=https' --tlsv1.2 --fail --location --retry 2 --connect-timeout 20 --max-time 90 \
+            --output "$archive" https://github.com/anomalyco/blood/releases/download/v0.0.24/blood-0.0.24-linux-x86_64.tar.gz
+          echo "e17a873659d8efbc8b772a50fdfda5d4caa34918f03d69b7bbc519028aceda94  $archive" | sha256sum --check
+          toolchain="$RUNNER_TEMP/blood-0.0.24"
+          mkdir "$toolchain"
+          tar --extract --gzip --file "$archive" --directory "$toolchain" --no-same-owner --no-same-permissions
+          chmod +x "$toolchain/blood"
+          BLOOD_CALLS=off BLOOD_TOOLCHAIN=local BLOOD_TOOLCHAIN_AUTO=0 "$toolchain/blood" --version
+          echo "$toolchain" >> "$GITHUB_PATH"
+      - name: Pin Android NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          ndk="$ANDROID_HOME/ndk/27.3.13750724"
+          if [ ! -f "$ndk/source.properties" ]; then sdkmanager 'ndk;27.3.13750724'; fi
+          grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*27\.3\.13750724[[:space:]]*$' "$ndk/source.properties"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+      - name: Stage compiler closure (no source modifications)
+        shell: bash
+        run: |
+          mkdir -p experiment-output
+          sh upstream-blood/tools/stage-bootstrap-ws.sh "$RUNNER_TEMP/bootstrap-ws" "$GITHUB_WORKSPACE/upstream-blood"
+          printf 'source=41b020de0f8213cccfbd1d538d937ca0eb4b9c1a\nseed=0.0.24\nndk=27.3.13750724\ntarget=android-arm64\nentry=blood.drive.main\ndevice_execution=not_attempted\n' > experiment-output/status.txt
+      - name: One bounded cold cross-link attempt
+        shell: bash
+        env:
+          BLOOD_TOOLCHAIN: local
+          BLOOD_TOOLCHAIN_AUTO: '0'
+          BLOOD_CALLS: off
+          BLOOD_STD_STORE: '0'
+          BLOOD_JOBS: '2'
+          BLOOD_THREADS: '2'
+          LC_ALL: C
+          SOURCE_DATE_EPOCH: '0'
+        run: |
+          set -euo pipefail
+          output="$GITHUB_WORKSPACE/experiment-output"
+          candidate="$RUNNER_TEMP/blood-android-arm64-candidate"
+          unset BLOOD_CC
+          cd "$RUNNER_TEMP/bootstrap-ws"
+          set +e
+          /usr/bin/time -v timeout --kill-after=15s 8m blood --db "$RUNNER_TEMP/compiler-db" build --target android-arm64 blood.drive.main -o "$candidate" > "$output/build.log" 2>&1
+          rc=$?
+          set -e
+          printf 'cross_link_exit_code=%s\n' "$rc" >> "$output/status.txt"
+          tail -n 100 "$output/build.log"
+          if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+          file "$candidate" > "$output/elf.txt"
+          readelf -h -l -d "$candidate" >> "$output/elf.txt"
+          grep -q 'Machine:.*AArch64' "$output/elf.txt"
+          grep -q 'Type:.*DYN' "$output/elf.txt"
+          grep -q 'Requesting program interpreter: /system/bin/linker64' "$output/elf.txt"
+          printf 'elf_validation=passed\n' >> "$output/status.txt"
+          sha256sum "$candidate" >> "$output/status.txt"
+          stat --printf='compiler_size_bytes=%s\n' "$candidate" >> "$output/status.txt"
+          cat "$output/status.txt"
+          # Link evidence only. Do not call this a runnable Android toolchain.
+          # Keep artifact bounded and package upstream notices if a candidate exists.
+          if [ "$(stat --printf='%s' "$candidate")" -le 134217728 ]; then
+            mkdir -p "$GITHUB_WORKSPACE/compiler-candidate"
+            cp "$candidate" "$output/status.txt" "$output/elf.txt" "$GITHUB_WORKSPACE/compiler-candidate/"
+            cp "$GITHUB_WORKSPACE/upstream-blood/"{LICENSE,THIRD-PARTY-NOTICES.md,UNICODE-LICENSE.txt} "$GITHUB_WORKSPACE/compiler-candidate/"
+          fi
+      - name: Upload diagnostic receipt
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-compiler-cross-link-diagnostics
+          path: experiment-output/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload candidate only when cross-link and ELF gates pass
+        if: ${{ success() && hashFiles('compiler-candidate/blood-android-arm64-candidate') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-compiler-cross-link-candidate-NOT-DEVICE-TESTED
+          path: compiler-candidate/
+          if-no-files-found: error
+          retention-days: 14
