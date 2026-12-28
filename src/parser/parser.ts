@@ -274,7 +274,9 @@ function describe(t: LexToken): string {
 }
 
 function expectPunct(c: Cursor, p: Punct, what?: string): void {
-  if (!c.eatPunct(p)) reject(c.src, c.peekLo(), what ?? `expected \`${p}\``);
+  if (!c.eatPunct(p)) {
+    reject(c.src, c.peekLo(), what ?? `expected \`${p}\``);
+  }
 }
 
 function expectKw(c: Cursor, k: Keyword): void {
@@ -2710,6 +2712,10 @@ function parseParamList(c: Cursor, opts: ParamOpts): Param[] {
       }
       c.next();
       def = parseExpr(c, true);
+    }
+    // `from {}` or `from path` clause after a parameter's type/default
+    if (c.isCtx(CW.From)) {
+      parseFromClause(c);
     }
     params.push({ span, name, binder, ty, attrs, def });
     if (!c.eatPunct(P.Comma)) break;
