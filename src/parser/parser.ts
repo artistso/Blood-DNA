@@ -1362,13 +1362,17 @@ function pipeClosureFollows(c: Cursor): boolean {
 
 function exprTrailing(c: Cursor, constructors: boolean, args: CallArg[]): void {
   if (c.atNewline()) return;
-  if (c.isPunct(P.LBrace) && constructors && (c.matchHeader === null || c.depth > c.matchHeaderDepth + 1)) {
+  if (c.isPunct(P.LBrace) && (c.matchHeader === null || c.depth > c.matchHeaderDepth + 1)) {
     const header = blockClosureHeader(c);
-    const closure = header !== null
-      ? parseBlockClosureWith(c, header, constructors)
-      : parseBareBlockClosure(c);
-    args.push({ binder: "view", value: closure });
-    return;
+    // A clear closure header (`|..|`, `name =>`, `(..) =>`) is always a
+    // closure argument; a bare `{` only when constructors are allowed.
+    if (header !== null || constructors) {
+      const closure = header !== null
+        ? parseBlockClosureWith(c, header, constructors)
+        : parseBareBlockClosure(c);
+      args.push({ binder: "view", value: closure });
+      return;
+    }
   }
   if ((constructors || (c.ifCondDepth !== 0 && c.ifCondPreferFields)) && c.isPunct(P.BitOr)
     && pipeClosureFollows(c)) {
