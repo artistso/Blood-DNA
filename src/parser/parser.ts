@@ -2759,14 +2759,13 @@ function parseParamList(c: Cursor, opts: ParamOpts): Param[] {
   expectPunct(c, P.LParen);
   const params: Param[] = [];
   while (!c.isPunct(P.RParen) && !c.atEnd()) {
-    if (c.eatPunct(P.Ellipsis)) {
-      // variadic boundary: the remaining list is empty
-      break;
-    }
     const attrs = parseAttrs(c);
     let binder: Binder = "view";
     if (eatMove(c)) binder = "move";
     else if (eatMut(c)) binder = "mut";
+    // `...name: Type` — variadic (rest) parameter
+    let variadic = false;
+    if (c.eatPunct(P.Ellipsis)) variadic = true;
     const nameTok = c.peek().tok;
     if (nameTok.kind !== "word" && nameTok.kind !== "context" && nameTok.kind !== "typeHead"
       && nameTok.kind !== "exprHead"
@@ -2788,7 +2787,7 @@ function parseParamList(c: Cursor, opts: ParamOpts): Param[] {
     if (c.isCtx(CW.From)) {
       parseFromClause(c);
     }
-    params.push({ span, name, binder, ty, attrs, def });
+    params.push({ span, name, binder, ty, attrs, def, variadic });
     if (!c.eatPunct(P.Comma)) break;
   }
   expectPunct(c, P.RParen);

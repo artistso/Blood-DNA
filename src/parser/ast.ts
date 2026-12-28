@@ -186,6 +186,7 @@ export interface Param {
   ty: Type;
   attrs: Attr[];
   def: Expr | null;
+  variadic: boolean;
 }
 
 export interface Generic {
