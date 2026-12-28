@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Compiler output / caches
+.blood/
+.blood-store/
+blood-out/
+build/
+tmp/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store

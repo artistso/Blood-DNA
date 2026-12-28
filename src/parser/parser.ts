@@ -557,7 +557,7 @@ function parseTypeInner(c: Cursor, lo: number): Type {
       c.next();
       expectPunct(c, P.Lt);
       const elem = parseType(c);
-      expectPunct(c, P.Gt);
+      eatAngleClose(c);
       return { kind: "buf", span: c.spanFrom(lo), elem };
     }
     if (t.kw === TH.Simd) {
@@ -573,7 +573,7 @@ function parseTypeInner(c: Cursor, lo: number): Type {
       if (!c.isKind("number")) reject(c.src, c.peekLo(), "expected SIMD lane count");
       const width = Number.parseInt(c.peek().text.replace(/[^0-9]/g, ""), 10);
       c.next();
-      expectPunct(c, P.Gt);
+      eatAngleClose(c);
       return { kind: "simd", span: c.spanFrom(lo), lane, width };
     }
     // String / Substring are plain path types
@@ -1181,6 +1181,17 @@ function exprOperand(c: Cursor, constructors: boolean): Expr {
   return chain;
 }
 
+/** True for expression kinds that can be followed by `.member` across a newline. */
+function postfixableBase(e: Expr): boolean {
+  return e.kind === "lit" || e.kind === "format";
+}
+
+/** True if the token is a word starting with a lowercase letter (method name). */
+function isLowerWord(t: LexToken): boolean {
+  const tok = t.tok;
+  return tok.kind === "word" && tok.name.length > 0 && /^[a-z]/.test(tok.name);
+}
+
 /** Postfix members: `.f`, `.f(args)`, calls, indexing, `?`, constructs, tagged strings. */
 function exprStrong(c: Cursor, constructors: boolean): Expr {
   const moveLo = c.peekLo();
@@ -1191,7 +1202,7 @@ function exprStrong(c: Cursor, constructors: boolean): Expr {
   let lastProp = false;
   while (true) {
     const t = c.peek().tok;
-    if (t.kind === "punct" && t.p === P.Dot && !c.atNewline()) {
+    if (t.kind === "punct" && t.p === P.Dot && (!c.atNewline() || (postfixableBase(base) && c.peek(1).tok.kind === "word" && isLowerWord(c.peek(1))))) {
       c.next();
       // quoted splice field: `.$name` / `.$(expr)` after a splice inside `quote { .. }`
       if (c.quoteDepth > 0 && c.isPunct(P.Dollar)) {
