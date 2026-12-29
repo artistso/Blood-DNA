@@ -584,6 +584,7 @@ function parseTypeInner(c: Cursor, lo: number): Type {
     c.next();
     const params = parseTypeArgList(c);
     const ret = parseOptionalArrow(c);
+    consumeTypeFails(c);
     return { kind: "fn", span: c.spanFrom(lo), params, ret };
   }
   if (t.kind === "keyword" && t.kw === KW.View) {
@@ -599,6 +600,13 @@ function parseTypeInner(c: Cursor, lo: number): Type {
     const name = parseDottedName(c);
     let args: Type[] = [];
     if (c.isPunct(P.Lt)) args = parseTypeArgs(c);
+    // `Path -> R` — a bare function type (no `fn` keyword, no `|` closure syntax)
+    if (c.isPunct(P.Arrow) && !c.atNewline()) {
+      c.next();
+      const ret = parseType(c);
+      consumeTypeFails(c);
+      return { kind: "fn", span: c.spanFrom(lo), params: [], ret };
+    }
     return { kind: "path", span: c.spanFrom(lo), name, args };
   }
   if (t.kind === "punct" && t.p === P.LParen) {
@@ -642,6 +650,22 @@ function parseTypeInner(c: Cursor, lo: number): Type {
 function parseOptionalArrow(c: Cursor): Type | null {
   if (c.isPunct(P.Arrow)) { c.next(); return parseType(c); }
   return null;
+}
+
+/** consume an optional `fails E` / `fails { A, B }` / `fails none` clause after a type */
+function consumeTypeFails(c: Cursor): void {
+  if (!c.isCtx(CW.Fails)) return;
+  c.next();
+  if (c.isKw(KW.Underscore) || (c.isWord() && c.wordName() === "none")) {
+    if (c.isKw(KW.Underscore)) c.next();
+    else c.next();
+    return;
+  }
+  if (c.isPunct(P.LBrace)) {
+    parseTypeList(c);
+  } else {
+    parseType(c);
+  }
 }
 
 /** `(A, B)` parameter list of a closure/fn type */
