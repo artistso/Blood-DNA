@@ -1581,10 +1581,10 @@ function exprPrimary(c: Cursor, constructors: boolean): Expr {
         }
         return exprWordPrimary(c, constructors, lo);
       }
-      const concHead =
-        (t.kw === "scope" && (c.isPunctAt(1, P.LBrace) || c.isPunctAt(1, P.LParen)))
+      const concHead = (c.matchHeader === null || c.depth > c.matchHeaderDepth + 1) &&
+        ((t.kw === "scope" && (c.isPunctAt(1, P.LBrace) || c.isPunctAt(1, P.LParen)))
         || ((t.kw === "all" || t.kw === "race" || t.kw === "race_ok" || t.kw === "fork") && c.isPunctAt(1, P.LBrace))
-        || (t.kw === "with_timeout" && c.isPunctAt(1, P.LParen));
+        || (t.kw === "with_timeout" && c.isPunctAt(1, P.LParen)));
       if (concHead) {
         return parseConcHead(c, constructors, lo, t.kw);
       }
