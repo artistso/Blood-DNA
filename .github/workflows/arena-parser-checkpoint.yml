@@ -1,0 +1,41 @@
+name: Arena parser checkpoint (pinned corpus)
+on:
+  push:
+    branches: ["cursor/dot-arena-checkpoint-20261228"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Exact locked install
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck and lexer/parser regression tests
+        run: |
+          npm run check
+          npm test
+          npm run build
+      - name: Checkout pinned upstream corpus (read-only input)
+        uses: actions/checkout@v4
+        with:
+          repository: anomalyco/blood
+          ref: 41b020de0f8213cccfbd1d538d937ca0eb4b9c1a
+          path: .blood-corpus
+          persist-credentials: false
+      - name: Measure pinned full-file parser acceptance
+        run: node scripts/conformance/corpus-smoke.mjs --corpus .blood-corpus
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parser-conformance
+          path: tmp/conformance.json
+          if-no-files-found: warn
