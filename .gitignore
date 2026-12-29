@@ -15,3 +15,6 @@ npm-debug.log*
 
 # OS
 .DS_Store
+
+# Pinned read-only external corpus checkout
+.blood-corpus/
