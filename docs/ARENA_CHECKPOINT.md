@@ -31,3 +31,7 @@ Corpus: Anomaly Blood release **v0.0.24**, commit [41b020d](https://github.com/a
 `tmp/conformance.json` keeps every path, counts, groups, parser commit and corpus commit. Compare a previous report only when its exact corpus/scope/path list matches. Accepted→rejected paths fail the optional comparison, even if aggregate counts improve.
 
 CI is bounded and only auto-runs on the isolated checkpoint branch. The baseline corpus, Anomaly's Blood code and its upstream MIT license remain in their own checkout: [upstream license](https://github.com/anomalyco/blood/blob/41b020de0f8213cccfbd1d538d937ca0eb4b9c1a/LICENSE). Blood-DNA is the independent frontend, not the upstream compiler. Credit Anomaly and Kit Langton; retain upstream notices if material is redistributed.
+
+### Known AST-contract mismatch
+
+The first fixture run found arithmetic emits the raw operator spelling `"+"` but the declared `BinOp` union says `"add"`. The checkpoint suite retains that exact mismatch as one **expected-failure** sentinel; it is not an AST-contract pass. Fix the parser or its schema deliberately in the Arena implementation branch, then remove the `.fails` annotation. Tooling branch does not modify parser source.
