@@ -1425,6 +1425,20 @@ function parseBareBlockClosure(c: Cursor): Expr {
 
 // -- primary ------------------------------------------------------------------
 
+/** True when the token immediately before `pos` is a binary operator, meaning the
+ * current word is an operand of a binary expression rather than an expr head. */
+function prevIsBinaryOp(c: Cursor): boolean {
+  if (c.pos === 0) return false;
+  const prev = c.tokens[c.pos - 1].tok;
+  if (prev.kind !== "punct") return false;
+  return prev.p === P.Eq || prev.p === P.Ne || prev.p === P.Lt || prev.p === P.Gt
+    || prev.p === P.Le || prev.p === P.Ge || prev.p === P.Add || prev.p === P.Sub
+    || prev.p === P.Mul || prev.p === P.Div || prev.p === P.Rem
+    || prev.p === P.BitAnd || prev.p === P.BitOr || prev.p === P.BitXor
+    || prev.p === P.Shl || prev.p === P.Shr || prev.p === P.And || prev.p === P.Or
+    || prev.p === P.Coalesce;
+}
+
 function exprPrimary(c: Cursor, constructors: boolean): Expr {
   const lo = c.peekLo();
   const t = c.peek().tok;
@@ -1581,7 +1595,7 @@ function exprPrimary(c: Cursor, constructors: boolean): Expr {
         }
         return exprWordPrimary(c, constructors, lo);
       }
-      const concHead = (c.matchHeader === null || c.depth > c.matchHeaderDepth + 1) &&
+      const concHead = (c.matchHeader === null || c.depth > c.matchHeaderDepth + 1) && !prevIsBinaryOp(c) &&
         ((t.kw === "scope" && (c.isPunctAt(1, P.LBrace) || c.isPunctAt(1, P.LParen)))
         || ((t.kw === "all" || t.kw === "race" || t.kw === "race_ok" || t.kw === "fork") && c.isPunctAt(1, P.LBrace))
         || (t.kw === "with_timeout" && c.isPunctAt(1, P.LParen)));
