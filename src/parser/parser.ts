@@ -1706,7 +1706,7 @@ function exprArgs(c: Cursor): CallArg[] {
       c.next();
       c.next(); // `:`
     }
-    const value = parseExpr(c, true);
+    const value = c.isKw(KW.Let) ? parseLetStmt(c) : parseExpr(c, true);
     raw.push({ binder, value, label });
     parseSep(c, P.RParen, "comma, newline");
   }
@@ -2701,6 +2701,15 @@ function parseFn(c: Cursor, opts: ItemOpts): Item {
         reject(c.src, c.peekLo(), "expected `@intrinsic` after `=`");
       }
       c.next();
+      // `@intrinsic("c_symbol")` — consume the optional argument list
+      if (c.isPunct(P.LParen)) {
+        c.next();
+        while (!c.isPunct(P.RParen) && !c.atEnd()) {
+          parseExpr(c, true);
+          parseSep(c, P.RParen, "comma, newline");
+        }
+        expectPunct(c, P.RParen);
+      }
       intrinsic = "intrinsic";
     } else {
       reject(c.src, c.peekLo(), "expected `@intrinsic` or a C symbol after `=`");
