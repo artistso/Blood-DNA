@@ -1861,7 +1861,7 @@ function parseBlockClosure(c: Cursor, constructors: boolean): Expr {
   return parseBlockClosureWith(c, header, constructors);
 }
 
-function parseBlockClosureWith(c: Cursor, header: "binders" | "parenReturn" | "parenMissing" | "unparenReturn", constructors: boolean): Expr {
+function parseBlockClosureWith(c: Cursor, header: "binders" | "parenReturn" | "parenMissing" | "unparenReturn", _constructors: boolean): Expr {
   const lo = c.peekLo(); // `{`
   let params: ClosureParam[] = [];
   let ret: Type | null = null;
@@ -1902,7 +1902,7 @@ function parseBlockClosureWith(c: Cursor, header: "binders" | "parenReturn" | "p
   if (c.isPunct(P.LBrace) && !c.atNewline()) {
     body = parseBlock(c);
   } else {
-    body = parseExpr(c, constructors);
+    body = parseBlockStmt(c);
     if (c.isPunct(P.RBrace)) c.next(); // close the block-closure brace
   }
   return { kind: "closure", span: c.spanFrom(lo), spelling: "block", params, ret, body };
